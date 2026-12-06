@@ -2380,6 +2380,7 @@ function doLever() {
   if (now < leverReadyAt) return;
 
   leverAnim = 1; // 레버를 당긴 순간에만 1회 작동
+  holdingCoinInsert = false; // 릴 회전 시작 시 코인 연속 투입 강제 중단
 
   activeBet = currentBet;
   currentBet = 0;
@@ -2764,9 +2765,9 @@ function updateQuickButtonsUI() {
   quickStopBtn.classList.toggle("disabled", !canStop);
   quickStopBtn.textContent = canStop ? `STOP (${spinningCount})` : "STOP";
 
-  // 4) 코인 투입 버튼
+// 4) 코인 투입 버튼 (릴 회전 중·대기 중에는 비활성화)
   if (quickCoinBtn) {
-    const canInsert = trayMedals > 0 && credit < 50;
+    const canInsert = !anyBusy && trayMedals > 0 && credit < 50;
     quickCoinBtn.classList.toggle("disabled", !canInsert);
     quickCoinBtn.textContent = trayMedals > 0 ? `코인 투입 (${trayMedals})` : "코인 없음";
   }
@@ -2852,10 +2853,17 @@ if (quickCoinBtn) {
   quickCoinBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sound.unlock();
+
+    // 릴이 돌고 있거나 대기 중일 때는 코인 투입 차단
+    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    if (anyBusy) return;
+
     if (trayMedals <= 0) {
       setGuide("하접시에 메달이 없습니다. 메달 대출 버튼을 눌러 주세요.");
       return;
     }
+    if (credit >= 50) return;
+
     handle3DObjectDown("COIN_INSERT");
     updateQuickButtonsUI();
   });
