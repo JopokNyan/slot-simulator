@@ -1709,7 +1709,7 @@ scene.add(noteBookMesh);
 registerInteractive(noteBookMesh, "NOTEBOOK", "설정 추리 노트");
 
 // =========================================================
-// 8. 카메라 & 마우스 인터랙션
+// 8. 카메라 & 마우스/모바일 터치 인터랙션
 // =========================================================
 const CAM_PRESETS = [
   { name: "시점: 정면 플레이", pos: [0.6,  0.25, 18.2], target: [0.3,  0.25, 0.5] },
@@ -1725,6 +1725,19 @@ let dragYaw = 0;
 let dragPitch = 0;
 let zoomOffset = 0;
 
+// 모바일 멀티터치(핀치 줌) 추적용
+const activePointers = new Map();
+let prevPinchDist = null;
+
+function getMobileExtraDist() {
+  const aspect = window.innerWidth / window.innerHeight;
+  // 세로 화면(모바일)일수록 기기가 한눈에 들어오도록 자동으로 뒤로 물러남
+  if (aspect < 1) {
+    return Math.min(18, (1 / aspect - 1) * 12.5 + 3.5);
+  }
+  return 0;
+}
+
 const raycaster = new THREE.Raycaster();
 const mouseNDC = new THREE.Vector2();
 
@@ -1736,23 +1749,65 @@ function getIntersectedObject(clientX, clientY) {
   return hits.length > 0 ? hits[0].object : null;
 }
 
+container.addEventListener("pointerdown", function (e) {
+  sound.unlock();
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  // 두 손가락 터치 시작 시 핀치 줌 모드로 전환
+  if (activePointers.size === 2) {
+    isDragging = false;
+    const pts = Array.from(activePointers.values());
+    prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    return;
+  }
+
+  const hit = getIntersectedObject(e.clientX, e.clientY);
+  if (hit) {
+    handle3DObjectDown(hit.userData.actionId);
+    return;
+  }
+
+  isDragging = true;
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+
 container.addEventListener("pointermove", function (e) {
+  if (activePointers.has(e.pointerId)) {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  }
+
+  // 두 손가락 핀치 줌
+  if (activePointers.size === 2) {
+    hoverLabel.classList.add("hidden");
+    const pts = Array.from(activePointers.values());
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (prevPinchDist !== null) {
+      const delta = prevPinchDist - dist;
+      zoomOffset = Math.max(-7.5, Math.min(10.0, zoomOffset + delta * 0.035));
+    }
+    prevPinchDist = dist;
+    return;
+  }
+
+  // 한 손가락 / 마우스 드래그 회전
   if (isDragging) {
     hoverLabel.classList.add("hidden");
     const dx = e.clientX - prevMouse.x;
     const dy = e.clientY - prevMouse.y;
     prevMouse = { x: e.clientX, y: e.clientY };
 
-    dragYaw   = Math.max(-0.95, Math.min(0.95, dragYaw - dx * 0.0055));
-    dragPitch = Math.max(-0.35, Math.min(0.45, dragPitch + dy * 0.005));
+    const sens = e.pointerType === "touch" ? 0.0042 : 0.0055;
+    dragYaw   = Math.max(-0.95, Math.min(0.95, dragYaw - dx * sens));
+    dragPitch = Math.max(-0.35, Math.min(0.45, dragPitch + dy * sens * 0.9));
     return;
   }
 
+  // 마우스 호버 라벨 (터치에서는 숨김)
+  if (e.pointerType !== "mouse") return;
   const hit = getIntersectedObject(e.clientX, e.clientY);
   if (hit && hit.userData.label) {
     container.style.cursor = "pointer";
     if (hit.userData.actionId === "TRAY_PICK") {
-      const totalOwned = trayMedals + credit + bankedMedals;
       hoverLabel.textContent = `하접시 트레이 (${trayMedals}매)`;
     } else {
       hoverLabel.textContent = hit.userData.label;
@@ -1770,34 +1825,30 @@ container.addEventListener("pointerleave", function () {
   hoverLabel.classList.add("hidden");
 });
 
-container.addEventListener("pointerdown", function (e) {
-  sound.unlock();
-  const hit = getIntersectedObject(e.clientX, e.clientY);
-  if (hit) {
-    handle3DObjectDown(hit.userData.actionId);
-    return;
+function handlePointerEnd(e) {
+  activePointers.delete(e.pointerId);
+  if (activePointers.size < 2) prevPinchDist = null;
+  if (activePointers.size === 0) {
+    isDragging = false;
+    holdingCoinInsert = false;
+    for (let i = 0; i < 3; i++) {
+      if (holdingStop[i]) releaseStop(i);
+    }
   }
-  isDragging = true;
-  prevMouse = { x: e.clientX, y: e.clientY };
-});
+}
 
-window.addEventListener("pointerup", function () {
-  isDragging = false;
-  holdingCoinInsert = false;
-  for (let i = 0; i < 3; i++) {
-    if (holdingStop[i]) releaseStop(i);
-  }
-});
+window.addEventListener("pointerup", handlePointerEnd);
+window.addEventListener("pointercancel", handlePointerEnd);
 
 container.addEventListener("wheel", function (e) {
   e.preventDefault();
-  zoomOffset = Math.max(-6.5, Math.min(6.0, zoomOffset + e.deltaY * 0.008));
+  zoomOffset = Math.max(-6.5, Math.min(8.0, zoomOffset + e.deltaY * 0.008));
 }, { passive: false });
 
 function updateCamera() {
   const preset = CAM_PRESETS[camIdx];
   const baseRadius = Math.hypot(preset.pos[0] - preset.target[0], preset.pos[2] - preset.target[2]);
-  const radius = Math.max(6.2, baseRadius + zoomOffset);
+  const radius = Math.max(6.2, baseRadius + getMobileExtraDist() + zoomOffset);
   const baseYaw = Math.atan2(preset.pos[0] - preset.target[0], preset.pos[2] - preset.target[2]);
 
   const yaw = baseYaw + dragYaw;
@@ -1805,13 +1856,17 @@ function updateCamera() {
   const targetZ = preset.target[2] + Math.cos(yaw) * radius;
   const targetY = preset.pos[1] + dragPitch * 4.8;
 
-  camera.position.x += (targetX - camera.position.x) * 0.12;
-  camera.position.y += (targetY - camera.position.y) * 0.12;
-  camera.position.z += (targetZ - camera.position.z) * 0.12;
+  camera.position.x += (targetX - camera.position.x) * 0.14;
+  camera.position.y += (targetY - camera.position.y) * 0.14;
+  camera.position.z += (targetZ - camera.position.z) * 0.14;
   camera.lookAt(preset.target[0], preset.target[1], preset.target[2]);
 }
 
-camera.position.set(CAM_PRESETS[0].pos[0], CAM_PRESETS[0].pos[1], CAM_PRESETS[0].pos[2]);
+camera.position.set(
+  CAM_PRESETS[0].pos[0],
+  CAM_PRESETS[0].pos[1],
+  CAM_PRESETS[0].pos[2] + getMobileExtraDist()
+);
 camera.lookAt(CAM_PRESETS[0].target[0], CAM_PRESETS[0].target[1], CAM_PRESETS[0].target[2]);
 
 // =========================================================
