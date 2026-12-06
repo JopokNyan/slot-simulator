@@ -33,7 +33,8 @@ const STEP_RAD = (Math.PI * 2) / 21;
 const REEL_SPEED = 27.5;
 const DELAY_BET_TO_LEVER = 0.24;
 const DELAY_LEVER_TO_STOP = 0.36;
-const WAIT_SECONDS = 4.1; // 4.1초 고정 웨이트
+// 기존: const WAIT_SECONDS = 4.1; // 4.1초 고정 웨이트
+const WAIT_SECONDS = 1.0; // 1초 고정 웨이트
 
 function buildSettingTable(bigTotal, regTotal, grapeW) {
   const jesterTotal = 164;
@@ -2389,15 +2390,11 @@ function doLever() {
   waitingReleaseForEval = false;
   lastPayout = 0;
 
-  const elapsedSinceLast = now - lastSpinStartAt;
-  if (lastSpinStartAt > 0 && elapsedSinceLast < WAIT_SECONDS) {
-    pendingWaitSpin = true;
-    waitReleaseAt = lastSpinStartAt + WAIT_SECONDS;
-    setGuide(`⏳ 4.1초 WAIT 규정 적용 중... (${(waitReleaseAt - now).toFixed(1)}초 후 회전 시작)`);
-    refreshAllDisplays();
-    return;
-  }
-  startActualReelSpin();
+  // 레버 온 후 무조건 1초 대기 후 회전 시작
+  pendingWaitSpin = true;
+  waitReleaseAt = now + WAIT_SECONDS;
+  setGuide(`⏳ WAIT 중... (${WAIT_SECONDS.toFixed(1)}초 후 회전 시작)`);
+  refreshAllDisplays();
 }
 
 function pressStop(index) {
