@@ -444,6 +444,9 @@ const closeNoteBtn   = document.getElementById("close-note");
 const exchangeModal  = document.getElementById("exchange-modal");
 const exchangeBody   = document.getElementById("exchange-content");
 const closeExBtn     = document.getElementById("close-exchange");
+const manualBtn      = document.getElementById("manual-btn");
+const manualModal    = document.getElementById("manual-modal");
+const closeManualBtn = document.getElementById("close-manual");
 
 let walletCash = 20000;
 let totalSpentYen = 0;
@@ -2674,8 +2677,8 @@ function openExchangeModal() {
   exchangeBody.innerHTML = `
     <p><b>[매장 정산 체크리스트]</b></p>
     <p>• 적립된 보유 메달(계수기): <b>${totalMedals}매</b> (예상 교환가: <b>${yenValue.toLocaleString()}円</b>)<br>
-       • 미회수 메달: <b>${uncollected}매</b><br>
-       • 총 현금 투입액: <b>${totalSpentYen.toLocaleString()}円</b> / 손익: <b style="color:${profit >= 0 ? '#4ade80' : '#f87171'}">${profitText}</b></p>
+- 미회수 메달: <b>${uncollected}매</b><br>
+- 총 현금 투입액: <b>${totalSpentYen.toLocaleString()}円</b> / 손익: <b style="color:${profit >= 0 ? '#4ade80' : '#f87171'}">${profitText}</b></p>
     <div style="background:#1b2030; border:1px solid #eab308; border-radius:8px; padding:10px; margin-top:10px; text-align:center;">
       오늘 플레이한 다이의 숨겨진 실제 설정:<br>
       <strong style="font-size:18px; color:#facc15;">★ 설정 ${hiddenSetting.level}번 (합산 ${hiddenSetting.sumRate} / 환수율 ${hiddenSetting.payoutPct}) ★</strong>
@@ -2695,6 +2698,22 @@ uiToggleBtn.addEventListener("click", () => {
 closeNoteBtn.addEventListener("click", () => noteModal.classList.add("hidden"));
 closeExBtn.addEventListener("click", () => exchangeModal.classList.add("hidden"));
 exchangeBtn.addEventListener("click", openExchangeModal);
+
+if (manualBtn && manualModal && closeManualBtn) {
+  manualBtn.addEventListener("click", () => {
+    manualModal.classList.remove("hidden");
+  });
+
+  closeManualBtn.addEventListener("click", () => {
+    manualModal.classList.add("hidden");
+  });
+
+  manualModal.addEventListener("click", (e) => {
+    if (e.target === manualModal) {
+      manualModal.classList.add("hidden");
+    }
+  });
+}
 
 camBtn.addEventListener("click", () => {
   camIdx = (camIdx + 1) % CAM_PRESETS.length;

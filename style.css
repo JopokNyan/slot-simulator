@@ -384,3 +384,34 @@ body, html {
   filter: grayscale(50%);
   cursor: default;
 }
+
+.manual-body {
+  max-height: 65vh;
+  overflow-y: auto;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.55;
+  padding-right: 4px;
+}
+
+.manual-body h3 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+  color: #facc15;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 4px;
+}
+
+.manual-body h3:first-child {
+  margin-top: 0;
+}
+
+.manual-body ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.manual-body li {
+  margin-bottom: 5px;
+  color: #e2e8f0;
+}
