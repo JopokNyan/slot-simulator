@@ -96,6 +96,7 @@ const SOUND_FILES = {
   coin_insert: "sounds/coin_insert.mp3",
   bet:         "sounds/bet.mp3",
   lever:       "sounds/lever.mp3",
+  reel_spin:   "sounds/reel_spin.mp3",
   stop:        "sounds/stop.mp3",
   gako:        "sounds/gako.mp3",
   tenpai:      "sounds/tenpai.mp3",
@@ -119,6 +120,8 @@ class SoundEngine {
     this.bgmStep = 0;
     this.ambienceStarted = false;
     this.ambSource = null;
+    this.reelSpinSource = null;
+    this.reelSpinRequested = false;
   }
 
   ensureContext() {
@@ -145,6 +148,9 @@ class SoundEngine {
         if (key === "ambience" && this.ambienceStarted) {
           this.restartAmbienceWithBuffer();
         }
+        if (key === "reel_spin" && this.reelSpinRequested && !this.reelSpinSource) {
+          this.startReelSpin();
+        }
       } catch (e) {
       }
     }));
@@ -152,8 +158,19 @@ class SoundEngine {
 
   unlock() {
     this.ensureContext();
-    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().then(() => {
+        if (this.reelSpinRequested && !this.reelSpinSource) {
+          this.startReelSpin();
+        }
+      });
+    } else if (this.reelSpinRequested && !this.reelSpinSource) {
+      this.startReelSpin();
+    }
     if (this.ctx && !this.ambienceStarted) this.startRoomAmbience();
+    if (bonusMode && this.enabled && !this.bgmSource && !this.bgmTimer) {
+      this.startBonusBGM(bonusMode);
+    }
   }
 
   playBuffer(key, vol = 0.7, loop = false) {
@@ -221,7 +238,11 @@ class SoundEngine {
     if (this.ambGain && this.ctx) {
       this.ambGain.gain.setValueAtTime(flag ? 0.18 : 0, this.ctx.currentTime);
     }
-    if (!flag) this.stopBonusBGM();
+    // setEnabled(flag) 안의 if (!flag) 줄 수정
+   if (!flag) {
+      this.stopBonusBGM();
+      this.stopReelSpin();
+    }
   }
 
   tone(freq, dur, type, vol, delay, slideTo) {
@@ -271,11 +292,17 @@ class SoundEngine {
     this.tone(3820, 0.035, "triangle", 0.045, 0.01);
   }
 
-  playBet() {
+  playBet(count = 1) {
     if (!this.enabled) return;
     this.unlock();
-    if (this.playBuffer("bet", 0.75)) return;
-    this.tone(1120, 0.045, "triangle", 0.1, 0, 1480);
+    const intervalMs = 40; // 배팅음 간격(ms): 더 빠르게 하려면 50~55, 느리게 하려면 75~85
+    for (let i = 0; i < count; i++) {
+      setTimeout(() => {
+        if (!this.enabled) return;
+        if (this.playBuffer("bet", 0.75)) return;
+        this.tone(1120, 0.045, "triangle", 0.1, 0, 1480);
+      }, i * intervalMs);
+    }
   }
 
   playLever() {
@@ -412,6 +439,7 @@ class SoundEngine {
   }
 
   stopBonusBGM() {
+    
     if (this.bgmSource) {
       try { this.bgmSource.stop(); } catch (e) {}
       this.bgmSource = null;
@@ -421,7 +449,24 @@ class SoundEngine {
       this.bgmTimer = null;
     }
   }
-}
+
+  startReelSpin() {
+    this.reelSpinRequested = true;
+    if (!this.enabled) return;
+    this.ensureContext();
+    if (!this.ctx || this.ctx.state !== "running" || !this.buffers.reel_spin) return;
+    if (this.reelSpinSource) return; // 이미 재생 중이면 중복 방지
+    this.reelSpinSource = this.playBuffer("reel_spin", 0.45, true);
+  }
+
+  stopReelSpin() {
+    this.reelSpinRequested = false;
+    if (this.reelSpinSource) {
+      try { this.reelSpinSource.stop(); } catch (e) {}
+      this.reelSpinSource = null;
+    }
+  }
+} // ← class SoundEngine 끝
 
 const sound = new SoundEngine();
 sound.ensureContext();
@@ -469,7 +514,6 @@ let currentBet = 0;
 let activeBet = 3;
 let isReplayReady = false;
 let guideEnabled = true;
-let uiVisible = true;
 
 let leverReadyAt = 0;
 let stopReadyAt = 0;
@@ -806,24 +850,81 @@ function drawSymbolGraphic(ctx, sym) {
       ctx.stroke();
     });
     ctx.restore();
+
   } else if (sym === "REP") {
     ctx.save();
+    // 고양이 귀 (좌/우)
+    ctx.fillStyle = "#2563eb";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 8;
+    ctx.lineJoin = "round";
+
     ctx.beginPath();
-    ctx.arc(128, 128, 84, 0, Math.PI * 2);
-    const g = ctx.createRadialGradient(104, 100, 12, 128, 128, 86);
-    g.addColorStop(0, "#60a5fa");
-    g.addColorStop(0.55, "#1d4ed8");
-    g.addColorStop(1, "#1e1b4b");
-    ctx.fillStyle = g;
+    ctx.moveTo(54, 118); ctx.lineTo(44, 34); ctx.lineTo(108, 72); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(202, 118); ctx.lineTo(212, 34); ctx.lineTo(148, 72); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+
+    // 귀 안쪽 (분홍)
+    ctx.fillStyle = "#f472b6";
+    ctx.beginPath();
+    ctx.moveTo(64, 102); ctx.lineTo(58, 54); ctx.lineTo(96, 78); ctx.closePath();
     ctx.fill();
-    ctx.lineWidth = 9;
-    ctx.strokeStyle = "#93c5fd";
+
+    ctx.beginPath();
+    ctx.moveTo(192, 102); ctx.lineTo(198, 54); ctx.lineTo(160, 78); ctx.closePath();
+    ctx.fill();
+
+    // 고양이 얼굴
+    const g = ctx.createRadialGradient(110, 112, 14, 128, 138, 92);
+    g.addColorStop(0, "#60a5fa");
+    g.addColorStop(0.6, "#2563eb");
+    g.addColorStop(1, "#1e3a8a");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(128, 142, 86, 74, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
-    ctx.font = "900 44px Arial Black, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+
+    // 하얀 입가 (볼)
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath();
+    ctx.ellipse(110, 168, 22, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(146, 168, 22, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 눈
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(92, 132, 13, 0, Math.PI * 2);
+    ctx.arc(164, 132, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 눈 하이라이트
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("REP", 128, 131);
+    ctx.beginPath();
+    ctx.arc(88, 127, 4.5, 0, Math.PI * 2);
+    ctx.arc(160, 127, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 분홍 코
+    ctx.fillStyle = "#fb7185";
+    ctx.beginPath();
+    ctx.moveTo(118, 152); ctx.lineTo(138, 152); ctx.lineTo(128, 164); ctx.closePath();
+    ctx.fill();
+
+    // 수염
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(32, 148); ctx.lineTo(68, 154);
+    ctx.moveTo(30, 168); ctx.lineTo(68, 166);
+    ctx.moveTo(224, 148); ctx.lineTo(188, 154);
+    ctx.moveTo(226, 168); ctx.lineTo(188, 166);
+    ctx.stroke();
     ctx.restore();
   } else if (sym === "CHERRY") {
     ctx.save();
@@ -849,6 +950,7 @@ function drawSymbolGraphic(ctx, sym) {
       ctx.stroke();
     });
     ctx.restore();
+
   } else if (sym === "BELL") {
     ctx.save();
     ctx.fillStyle = "#c98b00";
@@ -871,6 +973,7 @@ function drawSymbolGraphic(ctx, sym) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+
   } else if (sym === "JESTER") {
     ctx.save();
     ctx.strokeStyle = "#181822";
@@ -1013,8 +1116,16 @@ function createPaytableTexture() {
   canvas.width = 768;
   canvas.height = 140;
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#08080b";
+
+  // 배경 & 테두리
+  const bg = ctx.createLinearGradient(0, 0, 0, 140);
+  bg.addColorStop(0, "#11131c");
+  bg.addColorStop(1, "#07080c");
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 768, 140);
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 764, 136);
 
   function miniSym(sym, x, y, size) {
     ctx.save();
@@ -1024,40 +1135,97 @@ function createPaytableTexture() {
     ctx.restore();
   }
 
-  ctx.font = "900 18px monospace";
-  ctx.fillStyle = "#e2e8f0";
-  ctx.fillText("2", 36, 28);
-  miniSym("CHERRY", 54, 12, 26);
+  function miniSymRect(sym, x, y, w, h) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(w / 256, h / 256);
+    drawSymbolGraphic(ctx, sym);
+    ctx.restore();
+  }
 
+  ctx.textBaseline = "middle";
+
+  // =====================================
+  // 상단: GOGO CHANCE (7 7 7/BAR) + REPLAY
+  // =====================================
+  ctx.textAlign = "center";
+  ctx.font = "900 23px Arial Black, sans-serif";
+  ctx.fillStyle = "#facc15";
+  ctx.fillText("BONUS GAME", 112, 26);
+
+  ctx.font = "900 15px Consolas, monospace";
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText("B.B +240 / R.B +96", 112, 50);
+
+  // 7  7  [7 / BAR]
+  miniSym("7", 216, 11, 54);
+  miniSym("7", 272, 11, 54);
+  miniSymRect("7", 330, 8, 56, 30);
+  miniSymRect("BAR", 330, 36, 56, 30);
+
+  // 상단 중앙 구분선
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(408, 14);
+  ctx.lineTo(408, 60);
+  ctx.stroke();
+
+  // REPLAY + 고양이 3마리
+  ctx.textAlign = "left";
+  ctx.font = "900 22px Arial Black, sans-serif";
+  ctx.fillStyle = "#60a5fa";
+  ctx.fillText("REPLAY", 426, 38);
+  miniSym("REP", 548, 11, 54);
+  miniSym("REP", 608, 11, 54);
+  miniSym("REP", 668, 11, 54);
+
+  // 상/하단 가로 구분선
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(14, 70);
+  ctx.lineTo(754, 70);
+  ctx.stroke();
+
+  // =====================================
+  // 하단: 14 벨 / 10 제스터 / 8 포도 / 2 체리 - -
+  // =====================================
+  ctx.textAlign = "left";
+  ctx.font = "900 24px monospace";
+
+  // 14 BELL
   ctx.fillStyle = "#fde047";
-  ctx.fillText("14", 132, 28);
-  miniSym("BELL", 152, 12, 24);
-  miniSym("BELL", 174, 12, 24);
-  miniSym("BELL", 196, 12, 24);
+  ctx.fillText("14", 16, 105);
+  miniSym("BELL", 52, 81, 48);
+  miniSym("BELL", 100, 81, 48);
+  miniSym("BELL", 148, 81, 48);
 
+  // 10 JESTER
+  ctx.fillStyle = "#fde047";
+  ctx.fillText("10", 214, 105);
+  miniSym("JESTER", 250, 81, 48);
+  miniSym("JESTER", 298, 81, 48);
+  miniSym("JESTER", 346, 81, 48);
+
+  // 8 GRAPE
   ctx.fillStyle = "#86efac";
-  ctx.fillText("8", 262, 28);
-  miniSym("GRAPE", 280, 12, 26);
-  miniSym("GRAPE", 304, 12, 26);
-  miniSym("GRAPE", 328, 12, 26);
+  ctx.fillText("8", 412, 105);
+  miniSym("GRAPE", 434, 81, 48);
+  miniSym("GRAPE", 482, 81, 48);
+  miniSym("GRAPE", 530, 81, 48);
 
-  ctx.fillStyle = "#fde047";
-  ctx.fillText("10", 412, 28);
-  miniSym("JESTER", 432, 12, 26);
-  miniSym("JESTER", 456, 12, 26);
-  miniSym("JESTER", 480, 12, 26);
+  // 2 CHERRY - -
+  ctx.fillStyle = "#f1f5f9";
+  ctx.fillText("2", 596, 105);
+  miniSym("CHERRY", 618, 81, 48);
 
-  ctx.font = "900 16px sans-serif";
-  ctx.fillStyle = "#93c5fd";
-  ctx.fillText("REP", 552, 28);
-  miniSym("REP", 588, 12, 26);
-  miniSym("REP", 612, 12, 26);
-  miniSym("REP", 636, 12, 26);
-
-  miniSym("7", 252, 92, 36);
-  miniSym("7", 290, 92, 36);
-  miniSym("7", 328, 92, 36);
-  miniSym("BAR", 378, 94, 32);
+  // 체리 뒤 " - - " (와일드카드 표시)
+  ctx.fillStyle = "#e2e8f0";
+  drawRoundRect(ctx, 676, 101, 28, 8, 3);
+  ctx.fill();
+  drawRoundRect(ctx, 714, 101, 28, 8, 3);
+  ctx.fill();
 
   return new THREE.CanvasTexture(canvas);
 }
@@ -1068,7 +1236,10 @@ leftPanelCanvas.height = 420;
 const leftPanelCtx = leftPanelCanvas.getContext("2d");
 const leftPanelTex = new THREE.CanvasTexture(leftPanelCanvas);
 
+let _lastBetLevel = null;
 function drawLeftBetPanel(betLevel) {
+  if (_lastBetLevel === betLevel) return;
+  _lastBetLevel = betLevel;               
   const ctx = leftPanelCtx;
   ctx.fillStyle = "#08080b";
   ctx.fillRect(0, 0, 160, 420);
@@ -1108,7 +1279,11 @@ rightPanelCanvas.height = 600;
 const rightPanelCtx = rightPanelCanvas.getContext("2d");
 const rightPanelTex = new THREE.CanvasTexture(rightPanelCanvas);
 
+let _lastRightKey = "";
 function drawRightStatusPanel(state) {
+  const key = `${state.startLit}|${state.replayLit}|${state.waitLit}|${state.insertLit}`;
+  if (_lastRightKey === key) return;
+  _lastRightKey = key;               
   const ctx = rightPanelCtx;
   ctx.fillStyle = "#08080b";
   ctx.fillRect(0, 0, 176, 600);
@@ -1166,7 +1341,11 @@ meterCanvas.height = 176;
 const meterCtx = meterCanvas.getContext("2d");
 const meterTex = new THREE.CanvasTexture(meterCanvas);
 
+let _lastMeterKey = "";
 function drawMeterPanel(creditVal, countVal, payoutVal) {
+  const key = `${creditVal}|${countVal}|${payoutVal}`;
+  if (_lastMeterKey === key) return;
+  _lastMeterKey = key;              
   const ctx = meterCtx;
   ctx.fillStyle = "#08080b";
   ctx.fillRect(0, 0, 640, 176);
@@ -1215,7 +1394,11 @@ topDataCanvas.height = 130;
 const topDataCtx = topDataCanvas.getContext("2d");
 const topDataTex = new THREE.CanvasTexture(topDataCanvas);
 
+let _lastTopDataKey = "";
 function drawTopDataMachine(bb, rb, cur, tot) {
+  const key = `${bb}|${rb}|${cur}|${tot}`;
+  if (_lastTopDataKey === key) return;
+  _lastTopDataKey = key;
   const ctx = topDataCtx;
   ctx.fillStyle = "#040507";
   ctx.fillRect(0, 0, 640, 130);
@@ -1662,7 +1845,11 @@ sandCanvas.width = 256; sandCanvas.height = 420;
 const sandCtx = sandCanvas.getContext("2d");
 const sandTex = new THREE.CanvasTexture(sandCanvas);
 
+let _lastSandKey = "";
 function drawSandScreen() {
+  const key = `${cardYen}|${bankedMedals}`;
+  if (_lastSandKey === key) return;
+  _lastSandKey = key;
   const ctx = sandCtx;
   ctx.fillStyle = "#090d16"; ctx.fillRect(0, 0, 256, 420);
   ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 6; ctx.strokeRect(6, 6, 244, 408);
@@ -1670,14 +1857,14 @@ function drawSandScreen() {
   ctx.fillText("IC CARD BALANCE", 128, 46);
   ctx.font = "900 42px Consolas, monospace"; ctx.fillStyle = "#38bdf8";
   ctx.fillText(`${cardYen}円`, 128, 96);
-  ctx.fillStyle = "#22c55e"; ctx.font = "bold 20px sans-serif";
-  ctx.fillText("20円 SLOT (46枚/千円)", 128, 152);
+  ctx.fillStyle = "#22c55e"; ctx.font = "bold 19px sans-serif";
+  ctx.fillText("20円 SLOT (46매/1,000円)", 128, 152);
   ctx.fillStyle = "#facc15"; ctx.font = "bold 22px sans-serif";
   ctx.fillText("BANKED MEDALS", 128, 224);
   ctx.font = "900 46px Consolas, monospace"; ctx.fillStyle = "#fde047";
-  ctx.fillText(`${bankedMedals}枚`, 128, 280);
+  ctx.fillText(`${bankedMedals}매`, 128, 280);
   ctx.font = "18px sans-serif"; ctx.fillStyle = "#cbd5e1";
-  ctx.fillText("계수기 컵 클릭: 보유메달 적립", 128, 355);
+  ctx.fillText("정산기 컵 클릭: 보유메달 적립", 128, 355);
   sandTex.needsUpdate = true;
 }
 
@@ -1692,15 +1879,33 @@ const billSlotMesh = addBox(sandGroup, 1.15, 0.34, 0.25, 0, 0.65, 1.88, darkInne
 addBox(sandGroup, 0.85, 0.06, 0.28, 0, 0.65, 1.88, new THREE.MeshBasicMaterial({ color: 0x22c55e }));
 registerInteractive(billSlotMesh, "SAND_BILL", "지폐 투입구");
 
-const lendBtnMesh = addBox(sandGroup, 1.18, 0.56, 0.26, 0, -0.15, 1.88,
-  new THREE.MeshStandardMaterial({ color: 0x16a34a, emissive: new THREE.Color(0x22c55e), emissiveIntensity: 0.45 })
-);
-registerInteractive(lendBtnMesh, "SAND_LEND", "貸出 (대출)");
+const lendBtnCanvas = document.createElement("canvas");
+lendBtnCanvas.width = 256; lendBtnCanvas.height = 128;
+const lbCtx = lendBtnCanvas.getContext("2d");
+lbCtx.fillStyle = "#16a34a"; lbCtx.fillRect(0, 0, 256, 128);
+lbCtx.strokeStyle = "#86efac"; lbCtx.lineWidth = 8; lbCtx.strokeRect(4, 4, 248, 120);
+lbCtx.fillStyle = "#ffffff";
+lbCtx.textAlign = "center"; lbCtx.textBaseline = "middle";
+lbCtx.font = "900 44px 'Malgun Gothic', sans-serif";
+lbCtx.fillText("메달 대출", 128, 52);
+lbCtx.font = "bold 26px 'Malgun Gothic', sans-serif";
+lbCtx.fillStyle = "#dcfce7";
+lbCtx.fillText("(46매)", 128, 96);
+const lendBtnTex = new THREE.CanvasTexture(lendBtnCanvas);
 
-const sandReturnBtnMesh = addBox(sandGroup, 1.18, 0.46, 0.26, 0, -0.88, 1.88,
-  new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: new THREE.Color(0xf59e0b), emissiveIntensity: 0.35 })
-);
-registerInteractive(sandReturnBtnMesh, "SAND_RETURN", "返却 (카드 반환)");
+const lendSideMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.35 });
+const lendFrontMat = new THREE.MeshStandardMaterial({
+  map: lendBtnTex,
+  emissive: new THREE.Color(0xffffff),
+  emissiveMap: lendBtnTex,
+  emissiveIntensity: 0.35,
+  roughness: 0.25
+});
+
+const lendBtnMesh = addBox(sandGroup, 1.18, 0.56, 0.26, 0, -0.15, 1.88, [
+  lendSideMat, lendSideMat, lendSideMat, lendSideMat, lendFrontMat, lendSideMat
+]);
+registerInteractive(lendBtnMesh, "SAND_LEND", "메달 대출 (46매)");
 
 const counterCupGroup = new THREE.Group();
 counterCupGroup.position.set(0, -3.45, 1.62);
@@ -1719,7 +1924,7 @@ const cupBottom = new THREE.Mesh(
 );
 cupBottom.position.set(0, -0.32, 0);
 counterCupGroup.add(cupBottom);
-registerInteractive(cupRim, "SAND_COUNT", "퍼스널 계수기");
+registerInteractive(cupRim, "SAND_COUNT", "정산기");
 
 const walletMesh = new THREE.Mesh(
   new THREE.BoxGeometry(1.45, 0.26, 1.05),
@@ -1974,7 +2179,7 @@ function handle3DObjectDown(actionId) {
     totalSpentYen += 1000;
     cardYen += 1000;
     sound.playBillIn();
-    setGuide("1,000円 투입 완료! 샌드의 <b>貸出(대출)</b> 버튼을 누르세요.");
+    setGuide("1,000円 투입 완료! 샌드의 <b> 메달 대출</b> 버튼을 누르세요.");
     refreshAllDisplays();
 
   } else if (actionId === "SAND_LEND") {
@@ -1999,19 +2204,7 @@ function handle3DObjectDown(actionId) {
     trayMedals = 0;
     sound.playCoinDrop(10);
     updateTrayCoinsVisual();
-    setGuide(`하접시 ${moved}매를 퍼스널 계수기로 적립했습니다!`);
-    refreshAllDisplays();
-
-  } else if (actionId === "SAND_RETURN") {
-    if (cardYen <= 0) {
-      setGuide("IC카드에 반환할 잔액이 없습니다.");
-      return;
-    }
-    const back = cardYen;
-    walletCash += back;
-    cardYen = 0;
-    sound.playBillIn();
-    setGuide(`IC카드 잔액 ${back.toLocaleString()}円을 지갑으로 반환했습니다.`);
+    setGuide(`하접시 ${moved}매를 정산기로 적립했습니다!`);
     refreshAllDisplays();
 
   } else if (actionId === "COIN_INSERT" || actionId === "TRAY_PICK") {
@@ -2124,6 +2317,7 @@ function refreshAllDisplays() {
   });
   drawSandScreen();
   updateQuickButtonsUI(); // ← 이 줄이 있어야 코인 투입·리플레이 시 즉시 파란색 START로 바뀝니다!
+  if (!anyBusy) saveGameState();
 }
 
 function turnOnLamp(playSound) {
@@ -2340,7 +2534,7 @@ function doBetMax() {
     setGuide("크레딧이 부족합니다! 메달 투입구를 클릭해 코인을 넣으세요.");
     return;
   }
-  sound.playBet();
+  sound.playBet(take);
   credit -= take;
   currentBet += take;
   isReplayReady = false;
@@ -2353,6 +2547,7 @@ function startActualReelSpin() {
   const now = performance.now() / 1000;
   stopReadyAt = now + DELAY_LEVER_TO_STOP;
   sound.playLever();
+  sound.startReelSpin();
 
   if (bonusMode === null && pendingBonus === null) {
     currentGames += 1;
@@ -2401,6 +2596,7 @@ function startActualReelSpin() {
     isDecided[i] = false;
     reelState[i] = "spinning";
   }
+  saveGameState();
   refreshAllDisplays();
 }
 
@@ -2433,6 +2629,7 @@ function doLever() {
   pendingWaitSpin = true;
   waitReleaseAt = now + WAIT_SECONDS;
   setGuide(`⏳ WAIT 중... (${WAIT_SECONDS.toFixed(1)}초 후 회전 시작)`);
+  saveGameState();
   refreshAllDisplays();
 }
 
@@ -2459,6 +2656,8 @@ function pressStop(index) {
   reelPos[index] = targetPos;
   isDecided[index] = true;
   remainingDist[index] = (reelOffset[index] - targetPos + 21) % 21;
+
+  saveGameState();
 
   if (checkSevenTenpai()) sound.playTenpai();
 
@@ -2581,6 +2780,7 @@ let lastFrameTime = null;
 
 function animate(nowMs) {
   requestAnimationFrame(animate);
+  if (typeof nowMs !== "number") return;
 
   if (lastFrameTime === null) lastFrameTime = nowMs;
   const dt = Math.min((nowMs - lastFrameTime) / 1000, 0.05);
@@ -2617,6 +2817,7 @@ function animate(nowMs) {
         reelState[i] = "bouncing";
         bounceTimer[i] = 0;
         const stillMoving = reelState.some(s => s === "spinning" || s === "stopping");
+        if (!stillMoving) sound.stopReelSpin();
         if (!stillMoving && !spinEvaluated) {
           if (holdingStop.includes(true)) {
             waitingReleaseForEval = true;
@@ -2718,7 +2919,7 @@ function openExchangeModal() {
 
   exchangeBody.innerHTML = `
     <p><b>[매장 정산 체크리스트]</b></p>
-    <p>• 적립된 보유 메달(계수기): <b>${totalMedals}매</b> (예상 교환가: <b>${yenValue.toLocaleString()}円</b>)<br>
+    <p>• 적립된 보유 메달(정산기): <b>${totalMedals}매</b> (예상 교환가: <b>${yenValue.toLocaleString()}円</b>)<br>
 - 미회수 메달: <b>${uncollected}매</b><br>
 - 총 현금 투입액: <b>${totalSpentYen.toLocaleString()}円</b> / 손익: <b style="color:${profit >= 0 ? '#4ade80' : '#f87171'}">${profitText}</b></p>
     <div id="setting-reveal-box" style="background:#1b2030; border:1px dashed #64748b; border-radius:8px; padding:10px; margin-top:10px; text-align:center; color:#94a3b8;">
@@ -2742,16 +2943,45 @@ function openExchangeModal() {
 
     const btn = document.getElementById("finish-day-btn");
     btn.textContent = "새 게임 시작";
-    btn.onclick = () => location.reload();
+    btn.onclick = () => {
+      localStorage.removeItem("slot_hidden_setting");
+      localStorage.removeItem("slot_game_state");
+      location.reload();
+    };
   }, { once: true });
 
   exchangeModal.classList.remove("hidden");
 }
 
+const quickControls = document.getElementById("quick-controls");
+let uiMode = Number(localStorage.getItem("slot_ui_mode") || 0);
+if (![0, 1, 2].includes(uiMode)) uiMode = 0;
+
+function applyUiMode(mode) {
+  if (mode === 0) {
+    // 1. 전부 켜기 (HUD + 하단 간편 UI)
+    hudLeft.classList.remove("ui-hidden");
+    if (quickControls) quickControls.style.display = "";
+    uiToggleBtn.textContent = "UI: 전체 ON";
+  } else if (mode === 1) {
+    // 2. 좌측 HUD만 끄기 (하단 간편 UI 유지)
+    hudLeft.classList.add("ui-hidden");
+    if (quickControls) quickControls.style.display = "";
+    uiToggleBtn.textContent = "UI: 하단만";
+  } else {
+    // 3. 하단 UI까지 전부 끄기
+    hudLeft.classList.add("ui-hidden");
+    if (quickControls) quickControls.style.display = "none";
+    uiToggleBtn.textContent = "UI: 전체 OFF";
+  }
+}
+
+applyUiMode(uiMode);
+
 uiToggleBtn.addEventListener("click", () => {
-  uiVisible = !uiVisible;
-  hudLeft.classList.toggle("ui-hidden", !uiVisible);
-  uiToggleBtn.textContent = uiVisible ? "UI: ON" : "UI: OFF";
+  uiMode = (uiMode + 1) % 3;
+  localStorage.setItem("slot_ui_mode", uiMode);
+  applyUiMode(uiMode);
 });
 
 closeNoteBtn.addEventListener("click", () => noteModal.classList.add("hidden"));
@@ -2857,7 +3087,8 @@ function updateQuickButtonsUI() {
   const maxAllowed = getMaxBet();
 
   // 1) MAX / START 버튼
-  if (!anyBusy && currentBet > 0) {
+  const canStart = !anyBusy && currentBet > 0 && (bonusMode === null || currentBet === maxAllowed);
+  if (canStart) {
     quickBetStartBtn.textContent = "START";
     quickBetStartBtn.classList.add("ready-lever");
     quickBetStartBtn.classList.remove("disabled");
@@ -3004,7 +3235,96 @@ if (quickLendBtn) {
   });
 }
 
+const SAVE_KEY = "slot_game_state";
+
+function saveGameState() {
+  const state = {
+    walletCash, totalSpentYen, cardYen, trayMedals, credit, bankedMedals,
+    bbCount, rbCount, currentGames, totalGames, lastPayout,
+    currentBet, activeBet, isReplayReady,
+    bonusMode, bonusGained, bonusTarget,
+    reelPos, isDecided, spinEvaluated, pendingWaitSpin,
+    currentFlag, isSingleCherryPattern,
+    pendingBonus, isLampOn, isPremiumLamp, willPlayImpact
+  };
+  localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+}
+
+function loadGameState() {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (!raw) return;
+  try {
+    const s = JSON.parse(raw);
+    walletCash    = s.walletCash ?? walletCash;
+    totalSpentYen = s.totalSpentYen ?? totalSpentYen;
+    cardYen       = s.cardYen ?? cardYen;
+    trayMedals    = s.trayMedals ?? trayMedals;
+    credit        = s.credit ?? credit;
+    bankedMedals  = s.bankedMedals ?? bankedMedals;
+
+    bbCount      = s.bbCount ?? bbCount;
+    rbCount      = s.rbCount ?? rbCount;
+    currentGames = s.currentGames ?? currentGames;
+    totalGames   = s.totalGames ?? totalGames;
+    lastPayout   = s.lastPayout ?? lastPayout;
+
+    currentBet    = s.currentBet ?? currentBet;
+    activeBet     = s.activeBet ?? activeBet;
+    isReplayReady = s.isReplayReady ?? isReplayReady;
+
+    bonusMode   = s.bonusMode ?? bonusMode;
+    bonusGained = s.bonusGained ?? bonusGained;
+    bonusTarget = s.bonusTarget ?? bonusTarget;
+
+    currentFlag           = s.currentFlag ?? currentFlag;
+    isSingleCherryPattern = s.isSingleCherryPattern ?? isSingleCherryPattern;
+    pendingBonus          = s.pendingBonus ?? pendingBonus;
+    isPremiumLamp         = s.isPremiumLamp ?? isPremiumLamp;
+    willPlayImpact        = s.willPlayImpact ?? willPlayImpact;
+    if (s.isLampOn) turnOnLamp(false);
+
+    if (Array.isArray(s.reelPos) && s.reelPos.length === 3) {
+      reelPos = s.reelPos;
+      reelOffset = [...s.reelPos];
+      for (let r = 0; r < 3; r++) {
+        drumGroups[r].rotation.x = -(reelOffset[r] + 1) * STEP_RAD;
+      }
+    }
+
+    // 1) 1초 웨이트 도중 새로고침한 경우 → 바로 회전 시작
+    if (s.pendingWaitSpin) {
+      pendingWaitSpin = false;
+      spinEvaluated = false;
+      startActualReelSpin();
+      return;
+    }
+
+    // 2) 릴 회전 중(0~2개 정지) 새로고침한 경우 → 멈춘 릴 고정, 나머지 계속 회전
+    if (s.spinEvaluated === false && Array.isArray(s.isDecided)) {
+      isDecided = [...s.isDecided];
+      spinEvaluated = false;
+
+      if (isDecided.every(Boolean)) {
+        // 3번째 릴을 누른 직후 정산 전에 새로고침한 경우 → 즉시 정산
+        reelState = ["idle", "idle", "idle"];
+        spinEvaluated = true;
+        evaluateSpin();
+      } else {
+        for (let r = 0; r < 3; r++) {
+          reelState[r] = isDecided[r] ? "idle" : "spinning";
+        }
+        stopReadyAt = performance.now() / 1000 + 0.2;
+        sound.startReelSpin();
+        setGuide("이전 회전 이어서 진행 중! 남은 릴을 멈추세요.");
+      }
+    }
+  } catch (e) {
+    localStorage.removeItem(SAVE_KEY);
+  }
+}
+
+loadGameState();
 updateTrayCoinsVisual();
 refreshAllDisplays();
 updateQuickButtonsUI();
-animate();
+requestAnimationFrame(animate);

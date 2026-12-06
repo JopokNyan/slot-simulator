@@ -354,11 +354,6 @@ body, html {
   border-color: #fbbf24;
 }
 
-.qc-coin.disabled {
-  opacity: 0.45;
-}
-
-/* 배팅 버튼 반분할 그룹 (1 BET + MAX/START) */
 .qc-bet-group {
   flex: 1.25;
   display: flex;
@@ -373,10 +368,6 @@ body, html {
 .qc-bet1 {
   background: linear-gradient(180deg, #4f46e5, #312e81);
   border-color: #818cf8;
-}
-
-.qc-bet1.disabled {
-  opacity: 0.45;
 }
 
 .qc-btn.disabled {
