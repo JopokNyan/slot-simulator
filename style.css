@@ -22,7 +22,7 @@ body, html {
   height: 100vh;
   z-index: 1;
   cursor: grab;
-  touch-action: none; /* 모바일 기본 스크롤/당겨서 새로고침 차단 */
+  touch-action: none;
 }
 
 #scene-container:active {

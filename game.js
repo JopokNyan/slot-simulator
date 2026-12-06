@@ -33,7 +33,7 @@ const STEP_RAD = (Math.PI * 2) / 21;
 const REEL_SPEED = 27.5;
 const DELAY_BET_TO_LEVER = 0.24;
 const DELAY_LEVER_TO_STOP = 0.36;
-const WAIT_SECONDS = 1.0; // 1초 고정 웨이트
+const WAIT_SECONDS = 1.0; //릴 회전 딜레이 속도
 
 function buildSettingTable(bigTotal, regTotal, grapeW) {
   const jesterTotal = 164;
