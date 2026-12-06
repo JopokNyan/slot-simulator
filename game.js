@@ -2730,11 +2730,9 @@ function openExchangeModal() {
 
     const btn = document.getElementById("finish-day-btn");
     btn.textContent = "새 게임 시작";
-    btn.onclick = () => {
-      localStorage.removeItem("slot_hidden_setting");
-      location.reload();
-    };
-}, { once: true });
+    btn.onclick = () => location.reload();
+  }, { once: true });
+
   exchangeModal.classList.remove("hidden");
 }
 
@@ -2824,11 +2822,6 @@ if (brightnessSlider && brightnessVal) {
   });
 }
 
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();

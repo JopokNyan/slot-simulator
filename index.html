@@ -38,11 +38,12 @@
           <input type="range" id="brightness-slider" min="0" max="100" step="5" value="100">
         </div>
       </div>
+    </div><!-- /left-panel -->
 
     <div class="guide-bar" id="guide-bar">
       [1단계] 왼쪽 지갑을 클릭해 현금을 꺼낸 뒤, 샌드 지폐 투입구에 넣고 <b>貸出(대출)</b>을 누르세요.
     </div>
-  </div>
+  </div><!-- /hud-left -->
 
   <!-- 버튼 이름만 간결하게 표시하는 호버 라벨 -->
   <div id="hover-label" class="hover-label hidden"></div>
@@ -108,7 +109,7 @@
     </div>
   </div>
 
-  <!-- 하단 원터치 간편 조작 바 (반드시 script 태그 위에 위치해야 함) -->
+  <!-- 하단 원터치 간편 조작 바 (hud-left 바깥, body 직속) -->
   <div id="quick-controls" class="quick-controls">
     <div class="qc-row-main">
       <div class="qc-bet-group">
