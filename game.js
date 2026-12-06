@@ -92,6 +92,7 @@ const SOUND_FILES = {
   lever:       "sounds/lever.mp3",
   stop:        "sounds/stop.mp3",
   gako:        "sounds/gako.mp3",
+  tenpai:      "sounds/tenpai.mp3",
   payout:      "sounds/payout.mp3",
   replay:      "sounds/replay.mp3",
   fanfare_big: "sounds/fanfare_big.mp3",
@@ -287,6 +288,15 @@ class SoundEngine {
     if (this.playBuffer("stop", 0.8)) return;
     this.tone(185, 0.05, "square", 0.11, 0, 82);
     this.tone(680, 0.025, "triangle", 0.05, 0, 260);
+  }
+
+  playTenpai() {
+    if (!this.enabled) return;
+    this.unlock();
+    if (this.playBuffer("tenpai", 0.9)) return;
+    // tenpai.mp3 파일이 없을 때 기본 긴장감 합성음
+    this.tone(740, 0.09, "triangle", 0.14, 0);
+    this.tone(1108, 0.18, "sawtooth", 0.11, 0.07, 1174);
   }
 
   playImpactFlash() {
@@ -1957,7 +1967,7 @@ function handle3DObjectDown(actionId) {
     coinDischargeTimer = 0.55;
     sound.playCoinDrop(16);
     updateTrayCoinsVisual();
-    setGuide("메달 46매 대출 완료! 메달 투입구를 클릭해 코인을 넣으세요.");
+    setGuide("메달 46매 대출 완료! 메달 투입구를 <b>꾹 누르면</b> 코인이 연속 투입됩니다.");
     refreshAllDisplays();
 
   } else if (actionId === "SAND_COUNT") {
@@ -2094,6 +2104,7 @@ function refreshAllDisplays() {
     insertLit: !anyBusy && currentBet === 0 && credit < 3
   });
   drawSandScreen();
+  updateQuickButtonsUI(); // ← 이 줄이 있어야 코인 투입·리플레이 시 즉시 파란색 START로 바뀝니다!
 }
 
 function turnOnLamp(playSound) {
@@ -2307,7 +2318,6 @@ function startActualReelSpin() {
   lastSpinStartAt = now;
   stopReadyAt = now + DELAY_LEVER_TO_STOP;
   sound.playLever();
-  leverAnim = 1;
 
   if (bonusMode === null && pendingBonus === null) {
     currentGames += 1;
@@ -2369,6 +2379,8 @@ function doLever() {
   const now = performance.now() / 1000;
   if (now < leverReadyAt) return;
 
+  leverAnim = 1; // 레버를 당긴 순간에만 1회 작동
+
   activeBet = currentBet;
   currentBet = 0;
   isReplayReady = false;
@@ -2380,7 +2392,6 @@ function doLever() {
   if (lastSpinStartAt > 0 && elapsedSinceLast < WAIT_SECONDS) {
     pendingWaitSpin = true;
     waitReleaseAt = lastSpinStartAt + WAIT_SECONDS;
-    leverAnim = 1;
     setGuide(`⏳ 4.1초 WAIT 규정 적용 중... (${(waitReleaseAt - now).toFixed(1)}초 후 회전 시작)`);
     refreshAllDisplays();
     return;
@@ -2400,6 +2411,23 @@ function pressStop(index) {
   reelPos[index] = targetPos;
   isDecided[index] = true;
   remainingDist[index] = (reelOffset[index] - targetPos + 21) % 21;
+  
+  if (checkSevenTenpai()) {
+    sound.playTenpai();
+  }
+
+  function checkSevenTenpai() {
+  if (isDecided.filter(Boolean).length !== 2) return false;
+  return PAYLINES_3.some(line => {
+    let sevenCount = 0;
+    for (let r = 0; r < 3; r++) {
+      if (isDecided[r] && getVisible(r, reelPos[r])[line[r]] === "7") {
+        sevenCount++;
+      }
+    }
+    return sevenCount === 2;
+  });
+}
   reelState[index] = "stopping";
   refreshAllDisplays();
 }
@@ -2695,6 +2723,170 @@ window.addEventListener("resize", () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// =========================================================
+// 12. 하단 원터치 간편 조작 바 이벤트
+// =========================================================
+const quickBet1Btn     = document.getElementById("quick-bet-1");
+const quickBetStartBtn = document.getElementById("quick-bet-start");
+const quickStopBtn     = document.getElementById("quick-stop");
+const quickCoinBtn     = document.getElementById("quick-coin");
+const quickBillBtn     = document.getElementById("quick-bill");
+const quickLendBtn     = document.getElementById("quick-lend");
+let quickStopActiveIdx = null;
+
+function updateQuickButtonsUI() {
+  if (!quickBetStartBtn || !quickStopBtn) return;
+  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+  const maxAllowed = bonusMode ? 2 : 3;
+
+  // 1) MAX / START 버튼
+  if (!anyBusy && currentBet > 0) {
+    quickBetStartBtn.textContent = "START";
+    quickBetStartBtn.classList.add("ready-lever");
+    quickBetStartBtn.classList.remove("disabled");
+  } else {
+    quickBetStartBtn.textContent = "MAX";
+    quickBetStartBtn.classList.remove("ready-lever");
+    const canMaxBet = !anyBusy && credit > 0;
+    quickBetStartBtn.classList.toggle("disabled", !canMaxBet);
+  }
+
+  // 2) 1 BET 버튼
+  if (quickBet1Btn) {
+    const canBet1 = !anyBusy && credit > 0 && currentBet < maxAllowed;
+    quickBet1Btn.classList.toggle("disabled", !canBet1);
+  }
+
+  // 3) STOP 버튼
+  const spinningCount = reelState.filter(s => s === "spinning").length;
+  const canStop = spinningCount > 0;
+  quickStopBtn.classList.toggle("can-stop", canStop);
+  quickStopBtn.classList.toggle("disabled", !canStop);
+  quickStopBtn.textContent = canStop ? `STOP (${spinningCount})` : "STOP";
+
+  // 4) 코인 투입 버튼
+  if (quickCoinBtn) {
+    const canInsert = trayMedals > 0 && credit < 50;
+    quickCoinBtn.classList.toggle("disabled", !canInsert);
+    quickCoinBtn.textContent = trayMedals > 0 ? `코인 투입 (${trayMedals})` : "코인 없음";
+  }
+
+  // 5) 지폐 투입 & 메달 대출 버튼
+  if (quickBillBtn) {
+    quickBillBtn.classList.toggle("disabled", walletCash < 1000);
+  }
+  if (quickLendBtn) {
+    quickLendBtn.classList.toggle("disabled", cardYen < 1000);
+  }
+}
+
+if (quickBet1Btn) {
+  quickBet1Btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    if (anyBusy) return;
+
+    const maxAllowed = bonusMode ? 2 : 3;
+    if (currentBet >= maxAllowed) return;
+    if (credit <= 0) {
+      setGuide("크레딧이 부족합니다! 코인 투입 버튼을 <b>꾹 눌러</b> 코인을 넣으세요.");
+      return;
+    }
+
+    if (typeof doBetOne === "function") {
+      doBetOne();
+    } else if (typeof doBet1 === "function") {
+      doBet1();
+    } else {
+      handle3DObjectDown("BET_1");
+    }
+    updateQuickButtonsUI();
+  });
+}
+
+if (quickBetStartBtn) {
+  quickBetStartBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    if (anyBusy) return;
+
+    if (currentBet > 0) {
+      doLever();
+    } else if (credit > 0) {
+      maxBetAnim = 1;
+      doBetMax();
+    } else {
+      setGuide("크레딧이 부족합니다! 코인 투입 버튼을 <b>꾹 눌러</b> 코인을 넣으세요.");
+    }
+    updateQuickButtonsUI();
+  });
+}
+
+if (quickStopBtn) {
+  quickStopBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    const nextIdx = reelState.findIndex(s => s === "spinning");
+    if (nextIdx !== -1) {
+      quickStopActiveIdx = nextIdx;
+      pressStop(nextIdx);
+      updateQuickButtonsUI();
+    }
+  });
+
+  const endQuickStop = () => {
+    if (quickStopActiveIdx !== null) {
+      releaseStop(quickStopActiveIdx);
+      quickStopActiveIdx = null;
+      updateQuickButtonsUI();
+    }
+  };
+  quickStopBtn.addEventListener("pointerup", endQuickStop);
+  quickStopBtn.addEventListener("pointercancel", endQuickStop);
+  quickStopBtn.addEventListener("pointerleave", endQuickStop);
+}
+
+if (quickCoinBtn) {
+  quickCoinBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    if (trayMedals <= 0) {
+      setGuide("하접시에 메달이 없습니다. 메달 대출 버튼을 눌러 주세요.");
+      return;
+    }
+    handle3DObjectDown("COIN_INSERT");
+    updateQuickButtonsUI();
+  });
+
+  const endQuickCoin = () => {
+    holdingCoinInsert = false;
+  };
+  quickCoinBtn.addEventListener("pointerup", endQuickCoin);
+  quickCoinBtn.addEventListener("pointercancel", endQuickCoin);
+  quickCoinBtn.addEventListener("pointerleave", endQuickCoin);
+}
+
+if (quickBillBtn) {
+  quickBillBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    handle3DObjectDown("SAND_BILL");
+    updateQuickButtonsUI();
+  });
+}
+
+if (quickLendBtn) {
+  quickLendBtn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    sound.unlock();
+    handle3DObjectDown("SAND_LEND");
+    updateQuickButtonsUI();
+  });
+}
+
 updateTrayCoinsVisual();
 refreshAllDisplays();
-requestAnimationFrame(animate);
+updateQuickButtonsUI();
+animate();

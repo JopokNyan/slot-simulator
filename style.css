@@ -264,3 +264,123 @@ body, html {
     font-size: 11px;
   }
 }
+
+/* 하단 원터치 간편 조작 바 */
+.quick-controls {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 20;
+  width: min(94vw, 460px);
+  pointer-events: auto;
+}
+
+.qc-row-main {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.qc-row-sub {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.qc-sub-btn {
+  padding: 7px 6px;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 8px;
+  border-width: 1px;
+}
+
+.qc-bill {
+  background: linear-gradient(180deg, #059669, #065f46);
+  border-color: #34d399;
+}
+
+.qc-lend {
+  background: linear-gradient(180deg, #0284c7, #075985);
+  border-color: #38bdf8;
+}
+
+.qc-btn {
+  flex: 1;
+  padding: 14px 6px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffffff;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+
+.qc-btn:active {
+  transform: scale(0.95);
+}
+
+.qc-start {
+  background: linear-gradient(180deg, #dc2626, #991b1b);
+  border-color: #f87171;
+}
+
+.qc-start.ready-lever {
+  background: linear-gradient(180deg, #2563eb, #1d4ed8);
+  border-color: #60a5fa;
+}
+
+.qc-stop {
+  background: linear-gradient(180deg, #334155, #0f172a);
+  border-color: #94a3b8;
+}
+
+.qc-stop.can-stop {
+  background: linear-gradient(180deg, #0284c7, #0369a1);
+  border-color: #38bdf8;
+}
+
+.qc-coin {
+  background: linear-gradient(180deg, #d97706, #92400e);
+  border-color: #fbbf24;
+}
+
+.qc-coin.disabled {
+  opacity: 0.45;
+}
+
+/* 배팅 버튼 반분할 그룹 (1 BET + MAX/START) */
+.qc-bet-group {
+  flex: 1.25;
+  display: flex;
+  gap: 5px;
+}
+
+.qc-bet-group .qc-btn {
+  padding: 14px 4px;
+  font-size: 13px;
+}
+
+.qc-bet1 {
+  background: linear-gradient(180deg, #4f46e5, #312e81);
+  border-color: #818cf8;
+}
+
+.qc-bet1.disabled {
+  opacity: 0.45;
+}
+
+.qc-btn.disabled {
+  opacity: 0.35 !important;
+  filter: grayscale(50%);
+  cursor: default;
+}

@@ -61,7 +61,22 @@
     </div>
   </div>
 
+<!-- 하단 원터치 간편 조작 바 (반드시 script 태그 위에 위치해야 함) -->
+  <div id="quick-controls" class="quick-controls">
+    <div class="qc-row-main">
+      <div class="qc-bet-group">
+        <button id="quick-bet-1" class="qc-btn qc-bet1">1 BET</button>
+        <button id="quick-bet-start" class="qc-btn qc-start">MAX</button>
+      </div>
+      <button id="quick-stop" class="qc-btn qc-stop">STOP</button>
+      <button id="quick-coin" class="qc-btn qc-coin">코인 투입</button>
+    </div>
+    <div class="qc-row-sub">
+      <button id="quick-bill" class="qc-btn qc-sub-btn qc-bill">지폐 투입 (¥1,000)</button>
+      <button id="quick-lend" class="qc-btn qc-sub-btn qc-lend">메달 대출 (46매)</button>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="game.js"></script>
 </body>
-</html>
