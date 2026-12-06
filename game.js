@@ -2674,18 +2674,37 @@ function openExchangeModal() {
   const profit = (walletCash + cardYen + yenValue) - 20000;
   const profitText = profit >= 0 ? `+${profit.toLocaleString()}円 흑자!` : `${profit.toLocaleString()}円 손실`;
 
+  closeExBtn.style.display = "";
+
   exchangeBody.innerHTML = `
     <p><b>[매장 정산 체크리스트]</b></p>
     <p>• 적립된 보유 메달(계수기): <b>${totalMedals}매</b> (예상 교환가: <b>${yenValue.toLocaleString()}円</b>)<br>
 - 미회수 메달: <b>${uncollected}매</b><br>
 - 총 현금 투입액: <b>${totalSpentYen.toLocaleString()}円</b> / 손익: <b style="color:${profit >= 0 ? '#4ade80' : '#f87171'}">${profitText}</b></p>
-    <div style="background:#1b2030; border:1px solid #eab308; border-radius:8px; padding:10px; margin-top:10px; text-align:center;">
+    <div id="setting-reveal-box" style="background:#1b2030; border:1px dashed #64748b; border-radius:8px; padding:10px; margin-top:10px; text-align:center; color:#94a3b8;">
+      🔒 오늘 다이의 실제 설정은<br>
+      <b>정산을 종료하고 새 게임을 시작할 때</b> 공개됩니다.
+    </div>
+    <button id="finish-day-btn" class="action-primary">정산 종료 및 설정 확인</button>
+  `;
+
+  document.getElementById("finish-day-btn").addEventListener("click", () => {
+    // 설정 공개 후에는 창을 닫고 다시 플레이할 수 없도록 닫기 버튼 숨김
+    closeExBtn.style.display = "none";
+
+    const revealBox = document.getElementById("setting-reveal-box");
+    revealBox.style.border = "1px solid #eab308";
+    revealBox.style.color = "#e2e8f0";
+    revealBox.innerHTML = `
       오늘 플레이한 다이의 숨겨진 실제 설정:<br>
       <strong style="font-size:18px; color:#facc15;">★ 설정 ${hiddenSetting.level}번 (합산 ${hiddenSetting.sumRate} / 환수율 ${hiddenSetting.payoutPct}) ★</strong>
-    </div>
-    <button id="reset-day-btn" class="action-primary">새 게임 시작</button>
-  `;
-  document.getElementById("reset-day-btn").addEventListener("click", () => location.reload());
+    `;
+
+    const btn = document.getElementById("finish-day-btn");
+    btn.textContent = "새 게임 시작";
+    btn.onclick = () => location.reload();
+  }, { once: true });
+
   exchangeModal.classList.remove("hidden");
 }
 
