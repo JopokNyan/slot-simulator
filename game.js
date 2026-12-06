@@ -523,22 +523,22 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 1.18; // 기존 0.94 → 1.18
 container.appendChild(renderer.domElement);
 
-const ambientLight = new THREE.AmbientLight(0x8894b8, 0.45);
+const ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.9); // 기존 0x8894b8, 0.45
 scene.add(ambientLight);
 
-const ceilingSpot = new THREE.SpotLight(0xfff4e0, 1.25, 48, Math.PI / 2.7, 0.55);
+const ceilingSpot = new THREE.SpotLight(0xfff4e0, 1.85, 52, Math.PI / 2.5, 0.5); // 기존 1.25
 ceilingSpot.position.set(1.5, 11.5, 10.5);
 scene.add(ceilingSpot);
 
-const deskWarmLight = new THREE.PointLight(0xffb86c, 0.85, 16);
+const deskWarmLight = new THREE.PointLight(0xffb86c, 1.1, 18); // 기존 0.85
 deskWarmLight.position.set(-5.8, -1.2, 4.6);
 scene.add(deskWarmLight);
 
-const reelLight = new THREE.PointLight(0xffffff, 0.34, 10);
-reelLight.position.set(0, 0.15, 5.2);
+const reelLight = new THREE.PointLight(0xffffff, 0.85, 16); // 기존 0.34, 10
+reelLight.position.set(0, 0.15, 6.0);
 scene.add(reelLight);
 
 const bonusHeaderLight = new THREE.PointLight(0xffaa00, 0, 10);
@@ -2084,7 +2084,8 @@ function hasAnyWinLine(posArr, lines) {
     hasLine(posArr, "BELL", "BELL", "BELL", lines) ||
     hasLine(posArr, "JESTER", "JESTER", "JESTER", lines) ||
     hasLine(posArr, "7", "7", "7", PAYLINES_3) ||
-    hasLine(posArr, "7", "7", "BAR", PAYLINES_3)
+    hasLine(posArr, "7", "7", "BAR", PAYLINES_3) ||
+    hasLine(posArr, "BAR", "BAR", "BAR", PAYLINES_3)
   );
 }
 
@@ -2235,6 +2236,23 @@ function findBestStopPos(reelIdx, basePos) {
       const testPos = [...reelPos];
       testPos[reelIdx] = pos;
       if (canCompleteTuple(testPos, nextDecided, targetTuple, PAYLINES_3)) return pos;
+    }
+  }
+  // 보너스 당첨 게임(후점등 전)에 BAR를 노리면 BAR-BAR-BAR 리치메 정렬
+  const canAlignBarReach =
+    !isLampOn &&
+    pendingBonus !== null &&
+    ["SOLO_BIG", "SOLO_REG"].includes(currentFlag);
+
+  if (canAlignBarReach) {
+    const nextDecided = [...isDecided];
+    nextDecided[reelIdx] = true;
+    for (const pos of candidates) {
+      const vis = getVisible(reelIdx, pos);
+      if (reelIdx === 0 && vis.includes("CHERRY")) continue;
+      const testPos = [...reelPos];
+      testPos[reelIdx] = pos;
+      if (canCompleteTuple(testPos, nextDecided, ["BAR", "BAR", "BAR"], PAYLINES_3)) return pos;
     }
   }
 
@@ -2530,7 +2548,11 @@ function evaluateSpin() {
 
   if (pendingBonus !== null && !isLampOn) {
     turnOnLamp(true);
-    nextHint = "💙 LUCKY! FLASH 점등! 보너스를 맞추세요!";
+    if (hasLine(reelPos, "BAR", "BAR", "BAR", PAYLINES_3)) {
+      nextHint = "🔥 BAR 조로이(리치메)!! LUCKY! FLASH 확정 점등!";
+    } else {
+      nextHint = "💙 LUCKY! FLASH 점등! 보너스를 맞추세요!";
+    }
   } else if (isLampOn && pendingBonus !== null && !isReplayReady) {
     nextHint = "💙 점등 중! 1배팅 또는 MAX BET 후 보너스를 정렬하세요!";
   }
