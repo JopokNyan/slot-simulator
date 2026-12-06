@@ -295,7 +295,7 @@ class SoundEngine {
   playBet(count = 1) {
     if (!this.enabled) return;
     this.unlock();
-    const intervalMs = 40; // 배팅음 간격(ms): 더 빠르게 하려면 50~55, 느리게 하려면 75~85
+    const intervalMs = 40; // 배팅음 간격(ms)
     for (let i = 0; i < count; i++) {
       setTimeout(() => {
         if (!this.enabled) return;
@@ -2138,7 +2138,6 @@ function insertOneCoinFromTray() {
   const anyBusy = isBusy();
   const maxAllowed = getMaxBet();
 
-  // 실기 고증: 대기 중 배팅이 최대치 미만이면 바로 배팅으로 투입
   if (!anyBusy && currentBet < maxAllowed) {
     trayMedals -= 1;
     currentBet += 1;
