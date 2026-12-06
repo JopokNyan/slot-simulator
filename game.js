@@ -122,6 +122,7 @@ class SoundEngine {
     this.ambSource = null;
     this.reelSpinSource = null;
     this.reelSpinRequested = false;
+    this.bgmStartTimer = null;
   }
 
   ensureContext() {
@@ -168,7 +169,7 @@ class SoundEngine {
       this.startReelSpin();
     }
     if (this.ctx && !this.ambienceStarted) this.startRoomAmbience();
-    if (bonusMode && this.enabled && !this.bgmSource && !this.bgmTimer) {
+    if (bonusMode && this.enabled && !this.bgmSource && !this.bgmTimer && !this.bgmStartTimer) {
       this.startBonusBGM(bonusMode);
     }
   }
@@ -403,10 +404,12 @@ class SoundEngine {
   startBonusBGM(type) {
     this.stopBonusBGM();
     if (!this.enabled) return;
-    this.unlock();
+    this.ensureContext();
+    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
     const key = type === "BIG" ? "bgm_big" : "bgm_reg";
 
-    setTimeout(() => {
+    this.bgmStartTimer = setTimeout(() => {
+      this.bgmStartTimer = null;
       if (!bonusMode || !this.enabled) return;
       if (this.buffers[key]) {
         this.bgmSource = this.playBuffer(key, 0.55, true);
@@ -439,7 +442,10 @@ class SoundEngine {
   }
 
   stopBonusBGM() {
-    
+    if (this.bgmStartTimer) {
+      clearTimeout(this.bgmStartTimer);
+      this.bgmStartTimer = null;
+    }
     if (this.bgmSource) {
       try { this.bgmSource.stop(); } catch (e) {}
       this.bgmSource = null;
@@ -1239,7 +1245,7 @@ const leftPanelTex = new THREE.CanvasTexture(leftPanelCanvas);
 let _lastBetLevel = null;
 function drawLeftBetPanel(betLevel) {
   if (_lastBetLevel === betLevel) return;
-  _lastBetLevel = betLevel;               
+  _lastBetLevel = betLevel;
   const ctx = leftPanelCtx;
   ctx.fillStyle = "#08080b";
   ctx.fillRect(0, 0, 160, 420);
@@ -1283,7 +1289,7 @@ let _lastRightKey = "";
 function drawRightStatusPanel(state) {
   const key = `${state.startLit}|${state.replayLit}|${state.waitLit}|${state.insertLit}`;
   if (_lastRightKey === key) return;
-  _lastRightKey = key;               
+  _lastRightKey = key;
   const ctx = rightPanelCtx;
   ctx.fillStyle = "#08080b";
   ctx.fillRect(0, 0, 176, 600);
@@ -1345,7 +1351,7 @@ let _lastMeterKey = "";
 function drawMeterPanel(creditVal, countVal, payoutVal) {
   const key = `${creditVal}|${countVal}|${payoutVal}`;
   if (_lastMeterKey === key) return;
-  _lastMeterKey = key;              
+  _lastMeterKey = key;
   const ctx = meterCtx;
   ctx.fillStyle = "#08080b";
   ctx.fillRect(0, 0, 640, 176);
@@ -3235,8 +3241,9 @@ if (quickLendBtn) {
 }
 
 const SAVE_KEY = "slot_game_state";
-
+let suppressSave = false;
 function saveGameState() {
+  if (suppressSave) return;
   const state = {
     walletCash, totalSpentYen, cardYen, trayMedals, credit, bankedMedals,
     bbCount, rbCount, currentGames, totalGames, lastPayout,
@@ -3254,6 +3261,7 @@ function loadGameState() {
   if (!raw) return;
   try {
     const s = JSON.parse(raw);
+    suppressSave = true;
     walletCash    = s.walletCash ?? walletCash;
     totalSpentYen = s.totalSpentYen ?? totalSpentYen;
     cardYen       = s.cardYen ?? cardYen;
@@ -3281,6 +3289,7 @@ function loadGameState() {
     isPremiumLamp         = s.isPremiumLamp ?? isPremiumLamp;
     willPlayImpact        = s.willPlayImpact ?? willPlayImpact;
     if (s.isLampOn) turnOnLamp(false);
+    suppressSave = false;
 
     if (Array.isArray(s.reelPos) && s.reelPos.length === 3) {
       reelPos = s.reelPos;
@@ -3318,6 +3327,7 @@ function loadGameState() {
       }
     }
   } catch (e) {
+    suppressSave = false;
     localStorage.removeItem(SAVE_KEY);
   }
 }
