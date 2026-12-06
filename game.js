@@ -33,7 +33,6 @@ const STEP_RAD = (Math.PI * 2) / 21;
 const REEL_SPEED = 27.5;
 const DELAY_BET_TO_LEVER = 0.24;
 const DELAY_LEVER_TO_STOP = 0.36;
-// 기존: const WAIT_SECONDS = 4.1; // 4.1초 고정 웨이트
 const WAIT_SECONDS = 1.0; // 1초 고정 웨이트
 
 function buildSettingTable(bigTotal, regTotal, grapeW) {
@@ -147,7 +146,6 @@ class SoundEngine {
           this.restartAmbienceWithBuffer();
         }
       } catch (e) {
-        // 파일이 없거나 디코딩 실패 시 자동으로 기존 합성음 사용
       }
     }));
   }
@@ -475,7 +473,6 @@ let uiVisible = true;
 
 let leverReadyAt = 0;
 let stopReadyAt = 0;
-let lastSpinStartAt = 0;
 let pendingWaitSpin = false;
 let waitReleaseAt = 0;
 
@@ -509,7 +506,21 @@ let maxBetAnim = 0;
 let payoutBtnAnim = 0;
 let lampPulseTime = 0;
 let bonusFlashTime = 0;
-let coinDischargeTimer = 0;
+let leverRefreshPending = false;
+
+function isBusy() {
+  return reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+}
+
+function getMaxBet() {
+  return bonusMode ? 2 : 3;
+}
+
+// 배팅 후 레버가 활성화되는 시점을 예약 (START 램프 갱신용)
+function armLever() {
+  leverReadyAt = performance.now() / 1000 + DELAY_BET_TO_LEVER;
+  leverRefreshPending = true;
+}
 
 if (typeof THREE === "undefined") {
   guideBar.textContent = "Three.js 3D 엔진을 불러오지 못했습니다. 인터넷 연결 후 F5를 눌러주세요.";
@@ -529,21 +540,21 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18; // 기존 0.94 → 1.18
+renderer.toneMappingExposure = 1.18;
 container.appendChild(renderer.domElement);
 
-const ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.9); // 기존 0x8894b8, 0.45
+const ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.9);
 scene.add(ambientLight);
 
-const ceilingSpot = new THREE.SpotLight(0xfff4e0, 1.85, 52, Math.PI / 2.5, 0.5); // 기존 1.25
+const ceilingSpot = new THREE.SpotLight(0xfff4e0, 1.85, 52, Math.PI / 2.5, 0.5);
 ceilingSpot.position.set(1.5, 11.5, 10.5);
 scene.add(ceilingSpot);
 
-const deskWarmLight = new THREE.PointLight(0xffb86c, 1.1, 18); // 기존 0.85
+const deskWarmLight = new THREE.PointLight(0xffb86c, 1.1, 18);
 deskWarmLight.position.set(-5.8, -1.2, 4.6);
 scene.add(deskWarmLight);
 
-const reelLight = new THREE.PointLight(0xffffff, 0.85, 16); // 기존 0.34, 10
+const reelLight = new THREE.PointLight(0xffffff, 0.85, 16);
 reelLight.position.set(0, 0.15, 6.0);
 scene.add(reelLight);
 
@@ -1906,7 +1917,6 @@ function addPayoutMedals(amount, playSoundFlag) {
   if (playSoundFlag) {
     if (toCredit > 0) sound.playPayout(toCredit, false);
     if (overflowToTray > 0) {
-      coinDischargeTimer = 0.45;
       sound.playCoinDrop(overflowToTray);
     }
   }
@@ -1920,15 +1930,15 @@ function insertOneCoinFromTray() {
     return false;
   }
 
-  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
-  const maxAllowed = bonusMode ? 2 : 3;
+  const anyBusy = isBusy();
+  const maxAllowed = getMaxBet();
 
   // 실기 고증: 대기 중 배팅이 최대치 미만이면 바로 배팅으로 투입
   if (!anyBusy && currentBet < maxAllowed) {
     trayMedals -= 1;
     currentBet += 1;
     isReplayReady = false;
-    leverReadyAt = performance.now() / 1000 + DELAY_BET_TO_LEVER;
+    armLever();
     sound.playCoinInsert();
     updateTrayCoinsVisual();
     if (currentBet >= maxAllowed) {
@@ -1974,7 +1984,6 @@ function handle3DObjectDown(actionId) {
     }
     cardYen -= 1000;
     trayMedals += 46;
-    coinDischargeTimer = 0.55;
     sound.playCoinDrop(16);
     updateTrayCoinsVisual();
     setGuide("메달 46매 대출 완료! 메달 투입구를 <b>꾹 누르면</b> 코인이 연속 투입됩니다.");
@@ -2017,13 +2026,12 @@ function handle3DObjectDown(actionId) {
 
   } else if (actionId === "BET_RETURN") {
     payoutBtnAnim = 1;
-    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    const anyBusy = isBusy();
     if (anyBusy) return;
     if (credit > 0) {
       const returned = credit;
       credit = 0;
       trayMedals += returned;
-      coinDischargeTimer = 0.4;
       sound.playCoinDrop(Math.min(returned, 10));
       updateTrayCoinsVisual();
       setGuide(`크레딧 ${returned}매가 반환되어 하접시로 떨어졌습니다.`);
@@ -2097,7 +2105,7 @@ function hasAnyWinLine(posArr, lines) {
 
 function refreshAllDisplays() {
   const now = performance.now() / 1000;
-  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+  const anyBusy = isBusy();
   const displayBet = anyBusy ? activeBet : currentBet;
 
   hudCashEl.textContent = walletCash.toLocaleString();
@@ -2300,9 +2308,9 @@ function findBestStopPos(reelIdx, basePos) {
 }
 
 function doBetOneStep() {
-  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+  const anyBusy = isBusy();
   if (anyBusy) return;
-  const maxAllowed = bonusMode ? 2 : 3;
+  const maxAllowed = getMaxBet();
   if (currentBet >= maxAllowed) {
     setGuide(`이미 최대 배팅(${maxAllowed}매) 상태입니다.`);
     return;
@@ -2315,15 +2323,15 @@ function doBetOneStep() {
   credit -= 1;
   currentBet += 1;
   isReplayReady = false;
-  leverReadyAt = performance.now() / 1000 + DELAY_BET_TO_LEVER;
+  armLever();
   setGuide(`1배팅 추가! 현재 ${currentBet}매 배팅됨. 레버를 당기세요.`);
   refreshAllDisplays();
 }
 
 function doBetMax() {
-  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+  const anyBusy = isBusy();
   if (anyBusy) return;
-  const targetLimit = bonusMode ? 2 : 3;
+  const targetLimit = getMaxBet();
   const needed = targetLimit - currentBet;
   if (needed <= 0) return;
 
@@ -2336,14 +2344,13 @@ function doBetMax() {
   credit -= take;
   currentBet += take;
   isReplayReady = false;
-  leverReadyAt = performance.now() / 1000 + DELAY_BET_TO_LEVER;
+  armLever();
   setGuide(`MAX BET 완료 (${currentBet}매)! 레버를 클릭하세요.`);
   refreshAllDisplays();
 }
 
 function startActualReelSpin() {
   const now = performance.now() / 1000;
-  lastSpinStartAt = now;
   stopReadyAt = now + DELAY_LEVER_TO_STOP;
   sound.playLever();
 
@@ -2398,12 +2405,17 @@ function startActualReelSpin() {
 }
 
 function doLever() {
-  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+  const anyBusy = isBusy();
   if (anyBusy) return;
   if (currentBet === 0) {
     setGuide("먼저 코인을 넣거나 MAX BET 버튼을 눌러 배팅하세요.");
     return;
   }
+    if (bonusMode !== null && currentBet !== getMaxBet()) {
+    setGuide("보너스 중에는 MAX BET(2매)으로만 돌릴 수 있습니다.");
+    return;
+  }
+
   const now = performance.now() / 1000;
   if (now < leverReadyAt) return;
 
@@ -2424,6 +2436,17 @@ function doLever() {
   refreshAllDisplays();
 }
 
+function checkSevenTenpai() {
+  if (isDecided.filter(Boolean).length !== 2) return false;
+  return PAYLINES_3.some(line => {
+    let sevenCount = 0;
+    for (let r = 0; r < 3; r++) {
+      if (isDecided[r] && getVisible(r, reelPos[r])[line[r]] === "7") sevenCount++;
+    }
+    return sevenCount === 2;
+  });
+}
+
 function pressStop(index) {
   if (reelState[index] !== "spinning") return;
   const now = performance.now() / 1000;
@@ -2436,23 +2459,9 @@ function pressStop(index) {
   reelPos[index] = targetPos;
   isDecided[index] = true;
   remainingDist[index] = (reelOffset[index] - targetPos + 21) % 21;
-  
-  if (checkSevenTenpai()) {
-    sound.playTenpai();
-  }
 
-  function checkSevenTenpai() {
-  if (isDecided.filter(Boolean).length !== 2) return false;
-  return PAYLINES_3.some(line => {
-    let sevenCount = 0;
-    for (let r = 0; r < 3; r++) {
-      if (isDecided[r] && getVisible(r, reelPos[r])[line[r]] === "7") {
-        sevenCount++;
-      }
-    }
-    return sevenCount === 2;
-  });
-}
+  if (checkSevenTenpai()) sound.playTenpai();
+
   reelState[index] = "stopping";
   refreshAllDisplays();
 }
@@ -2524,12 +2533,11 @@ function evaluateSpin() {
   const leftVis = getVisible(0, reelPos[0]);
   const midVis = getVisible(1, reelPos[1]);
   const connected = isConnectedCherry(leftVis, midVis);
-  let jesterAligned = false;
 
   if (hasLine(reelPos, "REP", "REP", "REP", activeLines)) {
     currentBet = activeBet;
     isReplayReady = true;
-    leverReadyAt = performance.now() / 1000 + DELAY_BET_TO_LEVER;
+    armLever();
     sound.playReplay();
     nextHint = "🔵 리플레이! 메달 투입 없이 레버를 클릭하세요.";
   } else if (hasLine(reelPos, "BELL", "BELL", "BELL", activeLines)) {
@@ -2537,7 +2545,6 @@ function evaluateSpin() {
     nextHint = "🔔 벨 당첨 (+14매)! " + nextHint;
   } else if (hasLine(reelPos, "JESTER", "JESTER", "JESTER", activeLines)) {
     payout = 10;
-    jesterAligned = true;
     nextHint = "🃏 제스터 정렬 (+10매)! " + nextHint;
   } else if (hasLine(reelPos, "GRAPE", "GRAPE", "GRAPE", activeLines)) {
     payout = 8;
@@ -2579,6 +2586,11 @@ function animate(nowMs) {
   const dt = Math.min((nowMs - lastFrameTime) / 1000, 0.05);
   lastFrameTime = nowMs;
   const nowSec = nowMs / 1000;
+
+    if (leverRefreshPending && nowSec >= leverReadyAt) {
+    leverRefreshPending = false;
+    refreshAllDisplays();
+  }
 
   if (pendingWaitSpin && nowSec >= waitReleaseAt) {
     pendingWaitSpin = false;
@@ -2841,8 +2853,8 @@ let quickStopActiveIdx = null;
 
 function updateQuickButtonsUI() {
   if (!quickBetStartBtn || !quickStopBtn) return;
-  const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
-  const maxAllowed = bonusMode ? 2 : 3;
+  const anyBusy = isBusy();
+  const maxAllowed = getMaxBet();
 
   // 1) MAX / START 버튼
   if (!anyBusy && currentBet > 0) {
@@ -2889,23 +2901,17 @@ if (quickBet1Btn) {
   quickBet1Btn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sound.unlock();
-    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    const anyBusy = isBusy();
     if (anyBusy) return;
 
-    const maxAllowed = bonusMode ? 2 : 3;
+    const maxAllowed = getMaxBet();
     if (currentBet >= maxAllowed) return;
     if (credit <= 0) {
       setGuide("크레딧이 부족합니다! 코인 투입 버튼을 <b>꾹 눌러</b> 코인을 넣으세요.");
       return;
     }
 
-    if (typeof doBetOne === "function") {
-      doBetOne();
-    } else if (typeof doBet1 === "function") {
-      doBet1();
-    } else {
-      handle3DObjectDown("BET_1");
-    }
+    handle3DObjectDown("BET_1");
     updateQuickButtonsUI();
   });
 }
@@ -2914,7 +2920,7 @@ if (quickBetStartBtn) {
   quickBetStartBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     sound.unlock();
-    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    const anyBusy = isBusy();
     if (anyBusy) return;
 
     if (currentBet > 0) {
@@ -2959,7 +2965,7 @@ if (quickCoinBtn) {
     sound.unlock();
 
     // 릴이 돌고 있거나 대기 중일 때는 코인 투입 차단
-    const anyBusy = reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
+    const anyBusy = isBusy();
     if (anyBusy) return;
 
     if (trayMedals <= 0) {
