@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>슬롯 시뮬레이터</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="scene-container"></div>
+
+  <!-- 항상 보이는 UI ON/OFF 버튼 -->
+  <button id="ui-toggle-btn" class="ui-toggle-btn">UI: ON</button>
+
+  <!-- 왼쪽 세로 HUD 패널 -->
+  <div class="hud-left" id="hud-left">
+    <div class="left-panel">
+      <div class="game-brand">슬롯 시뮬레이터</div>
+
+      <div class="wallet-box">
+        <div class="wallet-row"><span>현금</span><strong id="hud-cash">20,000</strong>円</div>
+        <div class="wallet-row"><span>IC카드</span><strong id="hud-card">0</strong>円</div>
+        <div class="wallet-row"><span>보유메달</span><strong id="hud-bank">0</strong>매</div>
+      </div>
+
+      <div class="left-actions">
+        <button id="cam-btn" class="mini-btn">시점: 정면 플레이</button>
+        <button id="guide-btn" class="mini-btn active">초보자 가이드: ON</button>
+        <button id="exchange-btn" class="mini-btn">경품 교환소</button>
+        <button id="sound-btn" class="mini-btn">소리: ON</button>
+      </div>
+    </div>
+
+    <div class="guide-bar" id="guide-bar">
+      [1단계] 왼쪽 지갑을 클릭해 현금을 꺼낸 뒤, 샌드 지폐 투입구에 넣고 <b>貸出(대출)</b>을 누르세요.
+    </div>
+  </div>
+
+  <!-- 버튼 이름만 간결하게 표시하는 호버 라벨 -->
+  <div id="hover-label" class="hover-label hidden"></div>
+
+  <!-- 설정 추리 노트 모달 -->
+  <div id="note-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>📓 책상 위 설정 추리 노트 & 스펙표</span>
+        <button id="close-note" class="close-x">✕</button>
+      </div>
+      <div class="modal-body" id="note-content"></div>
+    </div>
+  </div>
+
+  <!-- 경품 교환소 모달 -->
+  <div id="exchange-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span>🏪 경품 카운터 & 특수 경품 교환소</span>
+        <button id="close-exchange" class="close-x">✕</button>
+      </div>
+      <div class="modal-body" id="exchange-content"></div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
