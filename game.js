@@ -80,7 +80,13 @@ const BIG_FLAGS = ["MID_CHERRY_BIG", "CHERRY_BIG", "JESTER_BIG", "SOLO_BIG"];
 const REG_FLAGS = ["CHERRY_REG", "JESTER_REG", "SOLO_REG"];
 
 const settingPool = [0, 1, 2, 3, 4, 4, 5, 5];
-const hiddenSetting = SETTINGS[settingPool[Math.floor(Math.random() * settingPool.length)]];
+let savedSettingIdx = localStorage.getItem("slot_hidden_setting");
+
+if (savedSettingIdx === null || !SETTINGS[Number(savedSettingIdx)]) {
+  savedSettingIdx = String(settingPool[Math.floor(Math.random() * settingPool.length)]);
+  localStorage.setItem("slot_hidden_setting", savedSettingIdx);
+}
+const hiddenSetting = SETTINGS[Number(savedSettingIdx)];
 
 // =========================================================
 // 2. 하이브리드 사운드 엔진 (sounds/*.mp3 자동 로드 + 합성음 자동 대체)
@@ -2724,9 +2730,11 @@ function openExchangeModal() {
 
     const btn = document.getElementById("finish-day-btn");
     btn.textContent = "새 게임 시작";
-    btn.onclick = () => location.reload();
-  }, { once: true });
-
+    btn.onclick = () => {
+      localStorage.removeItem("slot_hidden_setting");
+      location.reload();
+    };
+}, { once: true });
   exchangeModal.classList.remove("hidden");
 }
 
@@ -2762,8 +2770,25 @@ camBtn.addEventListener("click", () => {
   camBtn.textContent = CAM_PRESETS[camIdx].name;
 });
 
+// 저장된 환경 설정 불러오기
+const savedGuide = localStorage.getItem("slot_guide");
+if (savedGuide !== null) {
+  guideEnabled = savedGuide === "true";
+  guideBtn.textContent = guideEnabled ? "초보자 가이드: ON" : "초보자 가이드: OFF";
+  guideBtn.classList.toggle("active", guideEnabled);
+  guideBar.style.display = guideEnabled ? "block" : "none";
+}
+
+const savedSound = localStorage.getItem("slot_sound");
+if (savedSound !== null) {
+  const isSoundOn = savedSound === "true";
+  sound.setEnabled(isSoundOn);
+  soundBtn.textContent = isSoundOn ? "소리: ON" : "소리: OFF";
+}
+
 guideBtn.addEventListener("click", () => {
   guideEnabled = !guideEnabled;
+  localStorage.setItem("slot_guide", guideEnabled);
   guideBtn.textContent = guideEnabled ? "초보자 가이드: ON" : "초보자 가이드: OFF";
   guideBtn.classList.toggle("active", guideEnabled);
   guideBar.style.display = guideEnabled ? "block" : "none";
@@ -2771,10 +2796,39 @@ guideBtn.addEventListener("click", () => {
 
 soundBtn.addEventListener("click", () => {
   sound.setEnabled(!sound.enabled);
+  localStorage.setItem("slot_sound", sound.enabled);
   soundBtn.textContent = sound.enabled ? "소리: ON" : "소리: OFF";
   if (sound.enabled && bonusMode) sound.startBonusBGM(bonusMode);
 });
 
+const brightnessSlider = document.getElementById("brightness-slider");
+const brightnessVal    = document.getElementById("brightness-val");
+const MIN_EXPOSURE     = 0.35;
+const MAX_EXPOSURE     = 1.18;
+
+function applyBrightness(pct) {
+  const clamped = Math.max(0, Math.min(100, Number(pct)));
+  brightnessSlider.value = clamped;
+  brightnessVal.textContent = `${clamped}%`;
+  renderer.toneMappingExposure = MIN_EXPOSURE + (MAX_EXPOSURE - MIN_EXPOSURE) * (clamped / 100);
+}
+
+if (brightnessSlider && brightnessVal) {
+  const savedBrightness = localStorage.getItem("slot_brightness");
+  applyBrightness(savedBrightness !== null ? savedBrightness : 100);
+
+  brightnessSlider.addEventListener("input", (e) => {
+    const pct = Number(e.target.value);
+    localStorage.setItem("slot_brightness", pct);
+    applyBrightness(pct);
+  });
+}
+
+window.addEventListener("resize", () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();

@@ -415,3 +415,25 @@ body, html {
   margin-bottom: 5px;
   color: #e2e8f0;
 }
+
+.brightness-box {
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-top: 2px;
+}
+
+.brightness-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #cbd5e1;
+  margin-bottom: 4px;
+}
+
+#brightness-slider {
+  width: 100%;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}

@@ -29,8 +29,15 @@
         <button id="exchange-btn" class="mini-btn">경품 교환소</button>
         <button id="sound-btn" class="mini-btn">소리: ON</button>
         <button id="manual-btn" class="mini-btn">게임 설명서</button>
+
+        <div class="brightness-box">
+          <div class="brightness-head">
+            <span>밝기</span>
+            <span id="brightness-val">100%</span>
+          </div>
+          <input type="range" id="brightness-slider" min="0" max="100" step="5" value="100">
+        </div>
       </div>
-    </div>
 
     <div class="guide-bar" id="guide-bar">
       [1단계] 왼쪽 지갑을 클릭해 현금을 꺼낸 뒤, 샌드 지폐 투입구에 넣고 <b>貸出(대출)</b>을 누르세요.
