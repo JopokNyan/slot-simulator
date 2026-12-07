@@ -123,6 +123,7 @@ class SoundEngine {
     this.reelSpinSource = null;
     this.reelSpinRequested = false;
     this.bgmStartTimer = null;
+    this.fanfareSource = null;
   }
 
   ensureContext() {
@@ -243,8 +244,13 @@ class SoundEngine {
    if (!flag) {
       this.stopBonusBGM();
       this.stopReelSpin();
+      if (this.fanfareSource) {
+        try { this.fanfareSource.stop(); } catch (e) {}
+        this.fanfareSource = null;
+      }
     }
   }
+
 
   tone(freq, dur, type, vol, delay, slideTo) {
     if (!this.enabled) return;
@@ -380,10 +386,16 @@ class SoundEngine {
   }
 
   playFanfare(type) {
-    if (!this.enabled) return;
+    if (!this.enabled) return 0;
     this.unlock();
     const key = type === "BIG" ? "fanfare_big" : "fanfare_reg";
-    if (this.playBuffer(key, 0.85)) return;
+    if (this.buffers[key]) {
+      if (this.fanfareSource) {
+        try { this.fanfareSource.stop(); } catch (e) {}
+      }
+      this.fanfareSource = this.playBuffer(key, 0.85);
+      return Math.ceil(this.buffers[key].duration * 1000) + 120;
+    }
     if (type === "BIG") {
       [
         [523, 0.11, 0.00], [659, 0.11, 0.10], [784, 0.11, 0.20],
@@ -392,16 +404,18 @@ class SoundEngine {
         this.tone(f, d, "sawtooth", 0.12, t);
         this.tone(f / 2, d, "triangle", 0.09, t);
       });
+      return 1100;
     } else {
       [
         [440, 0.11, 0.00], [554, 0.11, 0.11], [659, 0.12, 0.22], [880, 0.32, 0.35]
       ].forEach(([f, d, t]) => {
         this.tone(f, d, "triangle", 0.11, t);
       });
+      return 750;
     }
   }
 
-  startBonusBGM(type) {
+  startBonusBGM(type, delayMs = 0) {
     this.stopBonusBGM();
     if (!this.enabled) return;
     this.ensureContext();
@@ -438,7 +452,7 @@ class SoundEngine {
         }
         this.bgmStep++;
       }, tempo);
-    }, 850);
+    }, delayMs);
   }
 
   stopBonusBGM() {
@@ -557,6 +571,7 @@ let payoutBtnAnim = 0;
 let lampPulseTime = 0;
 let bonusFlashTime = 0;
 let leverRefreshPending = false;
+let stopRefreshPending = false;
 
 function isBusy() {
   return reelState.some(s => s !== "idle") || waitingReleaseForEval || pendingWaitSpin;
@@ -1194,43 +1209,44 @@ function createPaytableTexture() {
   ctx.lineTo(754, 70);
   ctx.stroke();
 
-  // =====================================
-  // 하단: 14 벨 / 10 제스터 / 8 포도 / 2 체리 - -
+// =====================================
+  // 하단: 14 벨 / 10 제스터 / 8 포도 / 2~4 체리 - -
   // =====================================
   ctx.textAlign = "left";
   ctx.font = "900 24px monospace";
 
   // 14 BELL
   ctx.fillStyle = "#fde047";
-  ctx.fillText("14", 16, 105);
-  miniSym("BELL", 52, 81, 48);
-  miniSym("BELL", 100, 81, 48);
-  miniSym("BELL", 148, 81, 48);
+  ctx.fillText("14", 14, 105);
+  miniSym("BELL", 48, 81, 48);
+  miniSym("BELL", 96, 81, 48);
+  miniSym("BELL", 144, 81, 48);
 
   // 10 JESTER
   ctx.fillStyle = "#fde047";
-  ctx.fillText("10", 214, 105);
-  miniSym("JESTER", 250, 81, 48);
-  miniSym("JESTER", 298, 81, 48);
-  miniSym("JESTER", 346, 81, 48);
+  ctx.fillText("10", 204, 105);
+  miniSym("JESTER", 238, 81, 48);
+  miniSym("JESTER", 286, 81, 48);
+  miniSym("JESTER", 334, 81, 48);
 
   // 8 GRAPE
   ctx.fillStyle = "#86efac";
-  ctx.fillText("8", 412, 105);
-  miniSym("GRAPE", 434, 81, 48);
-  miniSym("GRAPE", 482, 81, 48);
-  miniSym("GRAPE", 530, 81, 48);
+  ctx.fillText("8", 396, 105);
+  miniSym("GRAPE", 416, 81, 48);
+  miniSym("GRAPE", 464, 81, 48);
+  miniSym("GRAPE", 512, 81, 48);
 
-  // 2 CHERRY - -
+  // 2~4 CHERRY - -
+  ctx.font = "900 21px monospace";
   ctx.fillStyle = "#f1f5f9";
-  ctx.fillText("2", 596, 105);
+  ctx.fillText("2~4", 574, 105);
   miniSym("CHERRY", 618, 81, 48);
 
   // 체리 뒤 " - - " (와일드카드 표시)
   ctx.fillStyle = "#e2e8f0";
-  drawRoundRect(ctx, 676, 101, 28, 8, 3);
+  drawRoundRect(ctx, 674, 101, 28, 8, 3);
   ctx.fill();
-  drawRoundRect(ctx, 714, 101, 28, 8, 3);
+  drawRoundRect(ctx, 712, 101, 28, 8, 3);
   ctx.fill();
 
   return new THREE.CanvasTexture(canvas);
@@ -2135,8 +2151,12 @@ function addPayoutMedals(amount, playSoundFlag) {
 }
 
 function insertOneCoinFromTray() {
+  if (isBusy()) {
+    holdingCoinInsert = false;
+    return false;
+  }
   if (trayMedals <= 0) {
-    setGuide("하접시에 메달이 없습니다! 샌드에서 <b>貸出(대출)</b>을 누르세요.");
+    setGuide("하접시에 메달이 없습니다! 샌드에서 <b>메달 대출</b>을 누르세요.");
     holdingCoinInsert = false;
     return false;
   }
@@ -2184,7 +2204,7 @@ function handle3DObjectDown(actionId) {
     totalSpentYen += 1000;
     cardYen += 1000;
     sound.playBillIn();
-    setGuide("1,000円 투입 완료! 샌드의 <b> 메달 대출</b> 버튼을 누르세요.");
+    setGuide("1,000円 투입 완료! 샌드의 <b>메달 대출</b> 버튼을 누르세요.");
     refreshAllDisplays();
 
   } else if (actionId === "SAND_LEND") {
@@ -2201,7 +2221,7 @@ function handle3DObjectDown(actionId) {
 
   } else if (actionId === "SAND_COUNT") {
     if (trayMedals <= 0) {
-      setGuide("하접시에 계수할 메달이 없습니다.");
+      setGuide("하접시에 정산할 메달이 없습니다.");
       return;
     }
     const moved = trayMedals;
@@ -2313,7 +2333,7 @@ function refreshAllDisplays() {
   drawTopDataMachine(bbCount, rbCount, currentGames, totalGames);
 
   drawLeftBetPanel(displayBet);
-  drawMeterPanel(credit, bonusMode ? bonusGained : null, lastPayout);
+  drawMeterPanel(credit, (bonusMode !== null || bonusGained > 0) ? bonusGained : null, lastPayout);
   drawRightStatusPanel({
     startLit: !anyBusy && currentBet > 0 && now >= leverReadyAt,
     replayLit: isReplayReady,
@@ -2551,6 +2571,7 @@ function doBetMax() {
 function startActualReelSpin() {
   const now = performance.now() / 1000;
   stopReadyAt = now + DELAY_LEVER_TO_STOP;
+  stopRefreshPending = true;
   sound.playLever();
   sound.startReelSpin();
 
@@ -2629,6 +2650,7 @@ function doLever() {
   spinEvaluated = false;
   waitingReleaseForEval = false;
   lastPayout = 0;
+  if (bonusMode === null) bonusGained = 0;
 
   // 레버 온 후 무조건 1초 대기 후 회전 시작
   pendingWaitSpin = true;
@@ -2709,8 +2731,8 @@ function evaluateSpin() {
     bonusMode = "BIG";
     bonusGained = 0;
     bonusTarget = 280;
-    sound.playFanfare("BIG");
-    sound.startBonusBGM("BIG");
+    const fanfareMs = sound.playFanfare("BIG");
+    sound.startBonusBGM("BIG", fanfareMs);
     setGuide("🔥 BIG BONUS 시작! MAX BET(2매)으로 240매를 획득하세요!");
     refreshAllDisplays();
     return;
@@ -2724,8 +2746,8 @@ function evaluateSpin() {
     bonusMode = "REG";
     bonusGained = 0;
     bonusTarget = 112;
-    sound.playFanfare("REG");
-    sound.startBonusBGM("REG");
+    const fanfareMs = sound.playFanfare("REG");
+    sound.startBonusBGM("REG", fanfareMs);
     setGuide("✨ REG BONUS 시작! MAX BET(2매)으로 96매를 획득하세요!");
     refreshAllDisplays();
     return;
@@ -2792,8 +2814,13 @@ function animate(nowMs) {
   lastFrameTime = nowMs;
   const nowSec = nowMs / 1000;
 
-    if (leverRefreshPending && nowSec >= leverReadyAt) {
+  if (leverRefreshPending && nowSec >= leverReadyAt) {
     leverRefreshPending = false;
+    refreshAllDisplays();
+  }
+
+  if (stopRefreshPending && nowSec >= stopReadyAt) {
+    stopRefreshPending = false;
     refreshAllDisplays();
   }
 
@@ -2991,6 +3018,15 @@ uiToggleBtn.addEventListener("click", () => {
 
 closeNoteBtn.addEventListener("click", () => noteModal.classList.add("hidden"));
 closeExBtn.addEventListener("click", () => exchangeModal.classList.add("hidden"));
+noteModal.addEventListener("click", (e) => {
+  if (e.target === noteModal) noteModal.classList.add("hidden");
+});
+
+exchangeModal.addEventListener("click", (e) => {
+  if (e.target === exchangeModal && closeExBtn.style.display !== "none") {
+    exchangeModal.classList.add("hidden");
+  }
+});
 exchangeBtn.addEventListener("click", openExchangeModal);
 
 if (manualBtn && manualModal && closeManualBtn) {
@@ -3088,16 +3124,19 @@ let quickStopActiveIdx = null;
 
 function updateQuickButtonsUI() {
   if (!quickBetStartBtn || !quickStopBtn) return;
+  const now = performance.now() / 1000;
   const anyBusy = isBusy();
   const maxAllowed = getMaxBet();
 
   // 1) MAX / START 버튼
-  const canStart = !anyBusy && currentBet > 0 && (bonusMode === null || currentBet === maxAllowed);
-  if (canStart) {
+  const isStartMode = !anyBusy && currentBet > 0 && (bonusMode === null || currentBet === maxAllowed);
+  if (isStartMode) {
     quickBetStartBtn.textContent = "START";
     quickBetStartBtn.classList.add("ready-lever");
     quickBetStartBtn.classList.remove("disabled");
-  } else {
+  }
+
+  else {
     quickBetStartBtn.textContent = "MAX";
     quickBetStartBtn.classList.remove("ready-lever");
     const canMaxBet = !anyBusy && credit > 0;
@@ -3112,14 +3151,14 @@ function updateQuickButtonsUI() {
 
   // 3) STOP 버튼
   const spinningCount = reelState.filter(s => s === "spinning").length;
-  const canStop = spinningCount > 0;
+  const canStop = spinningCount > 0 && now >= stopReadyAt;
   quickStopBtn.classList.toggle("can-stop", canStop);
   quickStopBtn.classList.toggle("disabled", !canStop);
-  quickStopBtn.textContent = canStop ? `STOP (${spinningCount})` : "STOP";
+  quickStopBtn.textContent = spinningCount > 0 ? `STOP (${spinningCount})` : "STOP";
 
-// 4) 코인 투입 버튼 (릴 회전 중·대기 중에는 비활성화)
+  // 4) 코인 투입 버튼 (3D 투입구와 기준 통일)
   if (quickCoinBtn) {
-    const canInsert = !anyBusy && trayMedals > 0 && credit < 50;
+    const canInsert = !anyBusy && trayMedals > 0 && (currentBet < maxAllowed || credit < 50);
     quickCoinBtn.classList.toggle("disabled", !canInsert);
     quickCoinBtn.textContent = trayMedals > 0 ? `코인 투입 (${trayMedals})` : "코인 없음";
   }
@@ -3159,7 +3198,8 @@ if (quickBetStartBtn) {
     const anyBusy = isBusy();
     if (anyBusy) return;
 
-    if (currentBet > 0) {
+  const maxAllowed = getMaxBet();
+    if (currentBet > 0 && (bonusMode === null || currentBet === maxAllowed)) {
       doLever();
     } else if (credit > 0) {
       maxBetAnim = 1;
@@ -3208,7 +3248,7 @@ if (quickCoinBtn) {
       setGuide("하접시에 메달이 없습니다. 메달 대출 버튼을 눌러 주세요.");
       return;
     }
-    if (credit >= 50) return;
+    if (credit >= 50 && currentBet >= getMaxBet()) return;
 
     handle3DObjectDown("COIN_INSERT");
     updateQuickButtonsUI();
@@ -3239,6 +3279,85 @@ if (quickLendBtn) {
     updateQuickButtonsUI();
   });
 }
+
+// PC 키보드 단축키 (Q/W/E: 1·2·3번 스톱 | R: MAX/START | Space: 단계별 순오시)
+let spaceStopIdx = null;
+
+function isAnyModalOpen() {
+  return (
+    !noteModal.classList.contains("hidden") ||
+    !exchangeModal.classList.contains("hidden") ||
+    (manualModal && !manualModal.classList.contains("hidden"))
+  );
+}
+
+window.addEventListener("keydown", (e) => {
+  if (isAnyModalOpen()) return;
+  if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+
+  const code = e.code;
+  if (!["KeyQ", "KeyW", "KeyE", "KeyR", "Space"].includes(code)) return;
+
+  e.preventDefault();
+  if (document.activeElement && document.activeElement.tagName === "BUTTON") {
+    document.activeElement.blur();
+  }
+  if (e.repeat) return;
+  sound.unlock();
+
+  if (code === "KeyQ") {
+    pressStop(0);
+  } else if (code === "KeyW") {
+    pressStop(1);
+  } else if (code === "KeyE") {
+    pressStop(2);
+  } else if (code === "KeyR") {
+    const anyBusy = isBusy();
+    if (anyBusy) return;
+    const maxAllowed = getMaxBet();
+    if (currentBet >= maxAllowed) return;
+    if (credit <= 0) {
+      setGuide("크레딧이 부족합니다! 메달 투입구 또는 코인 투입 버튼을 눌러주세요.");
+      return;
+    }
+    handle3DObjectDown("BET_1");
+    updateQuickButtonsUI();
+  }
+
+  else if (code === "Space") {
+    const nextIdx = reelState.findIndex(s => s === "spinning");
+    if (nextIdx !== -1) {
+      spaceStopIdx = nextIdx;
+      pressStop(nextIdx);
+      updateQuickButtonsUI();
+      return;
+    }
+    if (isBusy()) return;
+    const maxAllowed = getMaxBet();
+    if (currentBet > 0 && (bonusMode === null || currentBet === maxAllowed)) {
+      doLever();
+    } else if (credit > 0) {
+      maxBetAnim = 1;
+      doBetMax();
+    } else if (trayMedals > 0) {
+      insertOneCoinFromTray();
+    } else {
+      setGuide("하접시에 메달이 없습니다. 메달 대출 버튼을 눌러 주세요.");
+    }
+    updateQuickButtonsUI();
+  }
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.code === "KeyQ" && holdingStop[0]) releaseStop(0);
+  else if (e.code === "KeyW" && holdingStop[1]) releaseStop(1);
+  else if (e.code === "KeyE" && holdingStop[2]) releaseStop(2);
+  else if (e.code === "Space" && spaceStopIdx !== null) {
+    releaseStop(spaceStopIdx);
+    spaceStopIdx = null;
+    updateQuickButtonsUI();
+  }
+});
 
 const SAVE_KEY = "slot_game_state";
 let suppressSave = false;
@@ -3322,6 +3441,7 @@ function loadGameState() {
           reelState[r] = isDecided[r] ? "idle" : "spinning";
         }
         stopReadyAt = performance.now() / 1000 + 0.2;
+        stopRefreshPending = true;
         sound.startReelSpin();
         setGuide("이전 회전 이어서 진행 중! 남은 릴을 멈추세요.");
       }
