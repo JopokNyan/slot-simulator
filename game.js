@@ -109,6 +109,28 @@ const SOUND_FILES = {
   ambience:    "sounds/ambience.mp3"
 };
 
+//
+//사운드 볼륨 조절
+//
+const SOUND_VOLUMES = {
+  bill_in:     0.75,
+  coin_drop:   0.75,
+  coin_insert: 0.75,
+  bet:         0.75,
+  lever:       0.80,
+  reel_spin:   0.45,
+  stop:        0.80,
+  gako:        0.95,
+  tenpai:      0.90,
+  payout:      0.25,
+  replay:      0.50,
+  fanfare_big: 0.85,
+  fanfare_reg: 0.85,
+  bgm_big:     0.55,
+  bgm_reg:     0.55,
+  ambience:    0.18
+};
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -181,7 +203,8 @@ class SoundEngine {
     src.buffer = this.buffers[key];
     src.loop = loop;
     const gain = this.ctx.createGain();
-    gain.gain.value = vol;
+    const finalVol = SOUND_VOLUMES[key] !== undefined ? SOUND_VOLUMES[key] : vol;
+    gain.gain.value = finalVol;
     src.connect(gain);
     gain.connect(this.ctx.destination);
     src.start(0);
@@ -205,7 +228,7 @@ class SoundEngine {
     if (!this.ctx || this.ambienceStarted) return;
     this.ambienceStarted = true;
     this.ambGain = this.ctx.createGain();
-    this.ambGain.gain.value = this.enabled ? 0.18 : 0;
+    this.ambGain.gain.value = this.enabled ? SOUND_VOLUMES.ambience : 0;
     this.ambGain.connect(this.ctx.destination);
 
     if (this.buffers.ambience) {
@@ -238,7 +261,7 @@ class SoundEngine {
   setEnabled(flag) {
     this.enabled = flag;
     if (this.ambGain && this.ctx) {
-      this.ambGain.gain.setValueAtTime(flag ? 0.18 : 0, this.ctx.currentTime);
+      this.ambGain.gain.setValueAtTime(flag ? SOUND_VOLUMES.ambience : 0, this.ctx.currentTime);
     }
     // setEnabled(flag) 안의 if (!flag) 줄 수정
    if (!flag) {
