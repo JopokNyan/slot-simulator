@@ -116,14 +116,14 @@ const SOUND_VOLUMES = {
   bill_in:     0.75,
   coin_drop:   0.75,
   coin_insert: 0.75,
-  bet:         0.75,
+  bet:         0.55,
   lever:       0.80,
   reel_spin:   0.45,
   stop:        0.80,
   gako:        0.95,
   tenpai:      0.90,
-  payout:      0.25,
-  replay:      0.50,
+  payout:      0.20,
+  replay:      0.40,
   fanfare_big: 0.85,
   fanfare_reg: 0.85,
   bgm_big:     0.55,
@@ -146,6 +146,7 @@ class SoundEngine {
     this.reelSpinRequested = false;
     this.bgmStartTimer = null;
     this.fanfareSource = null;
+    this.replaySource = null;
   }
 
   ensureContext() {
@@ -263,13 +264,17 @@ class SoundEngine {
     if (this.ambGain && this.ctx) {
       this.ambGain.gain.setValueAtTime(flag ? SOUND_VOLUMES.ambience : 0, this.ctx.currentTime);
     }
-    // setEnabled(flag) 안의 if (!flag) 줄 수정
+
    if (!flag) {
       this.stopBonusBGM();
       this.stopReelSpin();
-      if (this.fanfareSource) {
+     if (this.fanfareSource) {
         try { this.fanfareSource.stop(); } catch (e) {}
         this.fanfareSource = null;
+      }
+      if (this.replaySource) {
+        try { this.replaySource.stop(); } catch (e) {}
+        this.replaySource = null;
       }
     }
   }
@@ -402,7 +407,15 @@ class SoundEngine {
   playReplay() {
     if (!this.enabled) return;
     this.unlock();
-    if (this.playBuffer("replay", 0.8)) return;
+    if (this.replaySource) {
+      try { this.replaySource.stop(); } catch (e) {}
+      this.replaySource = null;
+    }
+    const src = this.playBuffer("replay", 0.8);
+    if (src) {
+      this.replaySource = src;
+      return;
+    }
     [523, 659, 784, 1046].forEach((n, i) => {
       this.tone(n, 0.06, "sine", 0.1, i * 0.045);
     });
