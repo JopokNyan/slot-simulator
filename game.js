@@ -24,8 +24,6 @@ const PAYLINES_2 = [[1, 1, 1], [0, 0, 0], [2, 2, 2]];
 const PAYLINES_3 = [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]];
 
 function getActiveLines(bet) {
-  if (bet === 1) return PAYLINES_1;
-  if (bet === 2) return PAYLINES_2;
   return PAYLINES_3;
 }
 
@@ -278,7 +276,6 @@ class SoundEngine {
       }
     }
   }
-
 
   tone(freq, dur, type, vol, delay, slideTo) {
     if (!this.enabled) return;
@@ -2462,7 +2459,7 @@ function findBestStopPos(reelIdx, basePos) {
       for (const pos of candidates) {
         if (getVisible(0, pos)[1] === "CHERRY") return pos;
       }
-    } else if (["CHERRY", "CHERRY_BIG", "CHERRY_REG"].includes(currentFlag) && activeBet >= 2) {
+    } else if (["CHERRY", "CHERRY_BIG", "CHERRY_REG"].includes(currentFlag)) {
       for (const pos of candidates) {
         const vis = getVisible(0, pos);
         if (vis[0] === "CHERRY" || vis[2] === "CHERRY") return pos;
@@ -2470,7 +2467,7 @@ function findBestStopPos(reelIdx, basePos) {
     }
   }
 
-  if (reelIdx === 1 && isDecided[0] && activeBet >= 2) {
+  if (reelIdx === 1 && isDecided[0]) {
     const leftVis = getVisible(0, reelPos[0]);
     const hasLeftCornerCherry = leftVis[0] === "CHERRY" || leftVis[2] === "CHERRY";
     if (hasLeftCornerCherry) {
@@ -2814,7 +2811,7 @@ function evaluateSpin() {
   } else if (leftVis[1] === "CHERRY") {
     payout = 2;
     nextHint = "🔥 중단 체리 (+2매)! " + nextHint;
-  } else if (activeBet >= 2 && (leftVis[0] === "CHERRY" || leftVis[2] === "CHERRY")) {
+  } else if ((leftVis[0] === "CHERRY" || leftVis[2] === "CHERRY")) {
     payout = 4;
     nextHint = (connected ? "🍒 연체리 (+4매)! " : "🍒 단체리 (+4매)! ") + nextHint;
   }
