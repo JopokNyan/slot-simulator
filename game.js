@@ -145,13 +145,21 @@ class SoundEngine {
     this.bgmStartTimer = null;
     this.fanfareSource = null;
     this.replaySource = null;
+    this.masterVolume = 1.0;
+    this.masterGain = null;
   }
 
   ensureContext() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+    if (AC) {
+      this.ctx = new AC();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = this.masterVolume;
+      this.masterGain.connect(this.ctx.destination);
+      }
     }
+
     if (this.ctx && !this.loadingStarted) {
       this.loadingStarted = true;
       this.preloadAll();
@@ -205,7 +213,7 @@ class SoundEngine {
     const finalVol = SOUND_VOLUMES[key] !== undefined ? SOUND_VOLUMES[key] : vol;
     gain.gain.value = finalVol;
     src.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain);
     src.start(0);
     return src;
   }
@@ -228,7 +236,7 @@ class SoundEngine {
     this.ambienceStarted = true;
     this.ambGain = this.ctx.createGain();
     this.ambGain.gain.value = this.enabled ? SOUND_VOLUMES.ambience : 0;
-    this.ambGain.connect(this.ctx.destination);
+    this.ambGain.connect(this.masterGain);
 
     if (this.buffers.ambience) {
       this.restartAmbienceWithBuffer();
@@ -257,6 +265,13 @@ class SoundEngine {
     this.ambSource = noise;
   }
 
+  setVolume(vol) {
+    this.masterVolume = Math.max(0, Math.min(1, vol));
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setValueAtTime(this.masterVolume, this.ctx.currentTime);
+    }
+  }
+
   setEnabled(flag) {
     this.enabled = flag;
     if (this.ambGain && this.ctx) {
@@ -280,17 +295,19 @@ class SoundEngine {
   tone(freq, dur, type, vol, delay, slideTo) {
     if (!this.enabled) return;
     this.unlock();
+
     if (!this.ctx) return;
     const t = this.ctx.currentTime + (delay || 0);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type || "triangle";
     osc.frequency.setValueAtTime(freq, t);
+
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
     gain.gain.setValueAtTime(vol || 0.11, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain);
     osc.start(t);
     osc.stop(t + dur + 0.01);
   }
@@ -381,7 +398,7 @@ class SoundEngine {
     const gain = this.ctx.createGain();
     gain.gain.value = 0.24;
     noise.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain);
     noise.start();
   }
 
@@ -3135,6 +3152,28 @@ if (brightnessSlider && brightnessVal) {
     const pct = Number(e.target.value);
     localStorage.setItem("slot_brightness", pct);
     applyBrightness(pct);
+  });
+}
+
+const volumeSlider = document.getElementById("volume-slider");
+const volumeVal    = document.getElementById("volume-val");
+const MAX_MASTER_VOLUME = 0.1;
+
+function applyVolume(pct) {
+  const clamped = Math.max(0, Math.min(100, Number(pct)));
+  volumeSlider.value = clamped;
+  volumeVal.textContent = `${clamped}%`;
+  sound.setVolume(clamped / 100);
+}
+
+if (volumeSlider && volumeVal) {
+  const savedVolume = localStorage.getItem("slot_volume");
+  applyVolume(savedVolume !== null ? savedVolume : 100);
+
+  volumeSlider.addEventListener("input", (e) => {
+    const pct = Number(e.target.value);
+    localStorage.setItem("slot_volume", pct);
+    applyVolume(pct);
   });
 }
 

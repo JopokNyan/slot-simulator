@@ -423,7 +423,8 @@ body, html {
   margin-bottom: 4px;
 }
 
-#brightness-slider {
+#brightness-slider,
+#volume-slider {
   width: 100%;
   accent-color: #38bdf8;
   cursor: pointer;
